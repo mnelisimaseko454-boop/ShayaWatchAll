@@ -4,6 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Shaya Watch Bot</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
+<script>
+try{if(localStorage.getItem('shaya_version')!=='v2'){localStorage.setItem('shaya_version','v2');if('caches' in window){caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k);});});}if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});});}}}catch(e){}
+</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://ad.gigapub.tech/script?id=9114"></script>
 <script src="https://js.onclckvd.com/in-stream-ad-admanager/tma.js"></script>
@@ -24,24 +35,30 @@ var adClickCount = 0;
 var onclickaShow = null;
 var gigaOfferWallSDK = null;
 window.initCdTma?.({ id: '472254' }).then(show => { window.show = show; onclickaShow = show; }).catch(e => console.log('OnclickA init failed', e));
+// v2 FIX: Giga SDK now gets userId - rewards link to correct user
 (window.loadGigaSDKCallbacks || (window.loadGigaSDKCallbacks = [])).push(() => {
-  window.loadOfferWallSDK({ projectId: '9114' })
-  .then(sdk => { window.gigaOfferWallSDK = sdk; gigaOfferWallSDK = sdk; sdk.on('rewardClaim', async (data) => { await creditUserReward(data.userId, data.amount); try{ await sdk.confirmReward(data.rewardId, data.hash); }catch(e){} }); })
+  var _uid = '';
+  try{ _uid = String(new URLSearchParams(window.location.search).get('user_id') || (window.Telegram?.WebApp?.initDataUnsafe?.user?.id) || localStorage.getItem('shaya_userId') || localStorage.getItem('shaya_device_id') || 'guest'); }catch(e){ _uid='guest'; }
+  window.loadOfferWallSDK({ projectId: '9114', userId: _uid })
+  .then(sdk => { window.gigaOfferWallSDK = sdk; gigaOfferWallSDK = sdk; sdk.on('rewardClaim', async (data) => { await creditUserReward(data.userId, data.amount, data.rewardId, data.hash); try{ await sdk.confirmReward(data.rewardId, data.hash); }catch(e){} }); })
   .catch(error => { console.error('Error loading Offerwall SDK:', error); });
 });
-async function creditUserReward(gigaUserId, amount){
+// v2 FIX: 50% is done on SERVER. Frontend shows coinsAdded, not raw amount. Dedupe by rewardId.
+async function creditUserReward(gigaUserId, amount, rewardId, hash){
   try{
-    var res = await fetch('/api/offerwall-credit', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ user_id: userId, amount: amount, source: 'giga-offerwall-9114' }) });
+    var res = await fetch('/api/offerwall-credit', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ user_id: userId, amount: amount, source: 'giga-offerwall-9114', rewardId: rewardId||'', hash: hash||'' }) });
     var d = await res.json();
-    if(d.success){ var r2 = await fetch('/api/user/' + userId); user = await r2.json(); updateUI(); document.getElementById('adStatus').innerText = '🎉 Offerwall: +' + amount + ' Coins credited!'; alert('🎉 Offerwall Reward: +' + amount + ' Coins!'); return true; }
-    if(user){ user.coins = (user.coins||0) + Math.floor(amount); updateUI(); alert('🎉 Offerwall: +' + Math.floor(amount) + ' Coins!'); }
+    if(d.success && !d.duplicate){ try{ var r2 = await fetch('/api/user/' + userId); user = await r2.json(); updateUI(); }catch(e){} document.getElementById('adStatus').innerText = '🎉 Offerwall: +' + d.coinsAdded + ' Coins credited! (50%)'; alert('🎉 Offerwall Reward: +' + d.coinsAdded + ' Coins! (50%)'); return true; }
+    if(d && d.duplicate){ alert('Already claimed this offer.'); return true; }
+    if(user){ user.coins = (user.coins||0) + Math.floor(amount*0.5); updateUI(); alert('🎉 Offerwall: +' + Math.floor(amount*0.5) + ' Coins! (50%)'); }
     return true;
-  }catch(e){ if(user){ user.coins = (user.coins||0) + Math.floor(amount); updateUI(); } return true; }
+  }catch(e){ if(user){ user.coins = (user.coins||0) + Math.floor(amount*0.5); updateUI(); } return true; }
 }
 function openOfferWall(){ if(window.gigaOfferWallSDK){ window.gigaOfferWallSDK.open(); } else { alert('Offerwall still loading... wait 3 sec and try again.'); } }
 function closeOfferWall(){ if(window.gigaOfferWallSDK) window.gigaOfferWallSDK.close(); }
 async function checkOffers(){ if(!window.gigaOfferWallSDK) return alert('Offerwall still loading...'); try{ var offers = await window.gigaOfferWallSDK.getOffers(); alert('Offers - Available: ' + offers.available + ' | Active: ' + offers.active); }catch(e){ alert('Could not fetch offers: ' + e.message); } }
-async function checkPendingRewards(){ if(!window.gigaOfferWallSDK) return; try{ var pending = await window.gigaOfferWallSDK.pending(); if(pending && pending.length){ alert('You have ' + pending.length + ' pending rewards! Claiming...'); for(var r of pending){ await creditUserReward(r.userId, r.amount); await window.gigaOfferWallSDK.confirmReward(r.rewardId, r.hash); } } else { alert('No pending rewards.'); } }catch(e){ console.log(e); } }
+// v2 FIX: Claim Ad - 1 Ad before coins if pending exists, no Ad if no pending
+async function checkPendingRewards(){ if(!window.gigaOfferWallSDK) return; try{ var pending = await window.gigaOfferWallSDK.pending(); if(pending && pending.length){ try{ await tryOnclickA(); }catch(e){} alert('You have ' + pending.length + ' pending rewards! Claiming...'); for(var r of pending){ await creditUserReward(r.userId, r.amount, r.rewardId, r.hash); await window.gigaOfferWallSDK.confirmReward(r.rewardId, r.hash); } } else { alert('No pending rewards.'); } }catch(e){ console.log(e); } }
 async function triggerAdNetworks(){
   adClickCount++;
   var statusEl = document.getElementById('adStatus');
@@ -56,7 +73,8 @@ async function triggerAdNetworks(){
   return true;
 }
 async function tryOnclickA(){ try{ if(onclickaShow){ await onclickaShow(); return true; } if(window.show){ await window.show(); return true; } return false; }catch(e){ return false; } }
-async function tryGiga(){ try{ if(window.showGiga){ await window.showGiga(); return true; } return false; }catch(e){ return false; } }
+// v2 FIX: Giga has no interstitial - Ad 2 = OnClickA again, not window.showGiga (never existed)
+async function tryGiga(){ return await tryOnclickA(); }
 document.addEventListener('DOMContentLoaded', function(){ var btn = document.getElementById('rewards-button'); if(btn) btn.addEventListener('click', openOfferWall); });
 </script>
 <style>
@@ -86,6 +104,7 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid #333;ba
 </style>
 </head>
 <body>
+<div id="pwaBanner" style="display:none;background:#FFD700;color:#000;text-align:center;padding:10px;font-weight:900;font-size:14px">📲 INSTALL APP - Tap to Add to Home Screen <button id="pwaInstallBtn" style="background:#000;color:#FFD700;border:none;padding:8px 14px;border-radius:8px;font-weight:900;margin-left:6px">INSTALL</button> <button onclick="document.getElementById('pwaBanner').style.display='none'" style="background:transparent;border:none;font-weight:900">✕</button></div>
 <div class="header"><div><h1>SHAYA WATCH BOT <span>Trending SA Videos • Music • Lifestyle • Earn</span></h1></div><div class="toggle"><button id="btnSA" onclick="setRegion('SA')">🇿🇦 SA</button><button id="btnUSA" onclick="setRegion('USA')">🇺🇸 USA</button></div></div>
 <div id="loginCard" class="card" style="display:none">
 <h3>👋 Welcome — No Telegram Needed!</h3>
@@ -108,7 +127,7 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid #333;ba
 <b id="dailyLabel">📺 Ads Today: 0 / 20</b>
 <div class="progress"><div id="dailyBar" style="width:0%"></div></div>
 <p id="dailyLeftLabel" style="font-size:12px;color:#aaa;margin-top:4px">20 left today</p>
-<p id="minWithdrawLabel" style="font-size:12px;color:#FFD700;margin-top:4px">Min: R350 CASH ONLY • Airtime CASH • Data: R5 Cash ONLY</p>
+<p id="minWithdrawLabel" style="font-size:12px;color:#FFD700;margin-top:4px">Min: R350 CASH ONLY • Convert Coins to Cash to withdraw</p>
 </div>
 <button class="bigbtn" id="watchBtn" onclick="watchAd()">▶️ WATCH 2 ADS & EARN</button>
 <p style="text-align:center;font-size:12px;color:#aaa;margin-top:8px" id="rateLine">You Earn: R0.05 per 2 ads + 5 Coins</p>
@@ -124,7 +143,7 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid #333;ba
 <button class="small" style="flex:1" onclick="checkPendingRewards()">Pending Rewards</button>
 <button class="small" style="flex:1" onclick="closeOfferWall()">Close Wall</button>
 </div>
-<p style="font-size:11px;margin-top:6px">Powered by Giga Offerwall • Rewards auto-credit</p>
+<p style="font-size:11px;margin-top:6px">Powered by Giga Offerwall • Rewards auto-credit • You get 50%</p>
 </div>
 <div class="grid">
 <div class="mini" onclick="claimDaily()"><b>🎁 Daily Bonus</b><span>Claim Every Day</span></div>
@@ -172,39 +191,21 @@ input,select{width:100%;padding:12px;border-radius:10px;border:1px solid #333;ba
 </div>
 <div id="page-invite" class="hidden"><div class="card"><h3>👥 INVITE FRIENDS</h3><p id="inviteReward" style="margin:8px 0">Reward per friend</p><p style="background:#222;padding:10px;border-radius:10px;word-break:break-all" id="inviteLink">Loading...</p><button class="bigbtn" onclick="copyLink()">📋 COPY LINK</button><button class="bigbtn" style="background:#25D366" onclick="shareWhatsApp()">📲 SHARE TO WHATSAPP</button></div></div>
 <div id="page-withdraw" class="hidden"><div class="card"><h3>💸 WITHDRAW — CASH BALANCE ONLY</h3>
-<p style="font-size:12px;color:#FFD700" id="withdrawTopNote">Capitec / WALT: Min Drops Per Level — CASH ONLY • Airtime CASH • Data: R5 Cash ONLY</p>
-<p id="withdrawInfo" style="margin:8px 0">Min: Drops Per Level — CASH ONLY • Airtime CASH • Data R5 CASH ONLY</p>
+<p style="font-size:12px;color:#FFD700" id="withdrawTopNote">Capitec / Gram / Tron / USDT / Walt: Min Drops Per Level — CASH ONLY</p>
+<p id="withdrawInfo" style="margin:8px 0">Min: Drops Per Level — CASH ONLY</p>
 <p id="withdrawUSDTInfo" style="font-size:13px;color:#00ff88">Your Cash: R0 / R350 • Coins: 0 (Convert to Cash first)</p>
 <select id="withdrawMethod" onchange="updateWithdrawInfo()">
-<option value="Dollars (USDT) - Walt">💵 Dollars (USDT) - Walt — Min Drops Per Level — CASH</option>
-<option value="Gram - Walt">👛 Gram - Walt — Min Drops Per Level — CASH</option>
 <option value="Capitec / Bank">🏦 Capitec / Bank — Min Drops Per Level — CASH</option>
-<option value="Airtime">📱 Airtime — CASH ONLY</option>
-<option value="data">📶 Data — R5 1GB TikTok 24h ONLY (R5 Cash)</option>
+<option value="Gram - Walt">👛 Gram - Walt (TON) — UQ... 48 chars — CASH</option>
+<option value="Tron - TRC20">🔷 Tron - TRC20 — T... 34 chars — CASH</option>
+<option value="Tether USDT - TRC20">💵 Tether USDT - TRC20 — T... 34 chars — CASH</option>
+<option value="Dollars (USDT) - Walt">💵 Dollars (USDT) - Walt — UQ... — CASH</option>
 </select>
-<div id="airtimeAmountBox" style="display:none;margin-top:8px">
-<label style="font-size:13px">Choose Airtime Amount (CASH ONLY):</label>
-<select id="withdrawAmount">
-<option value="5">R5 Cash</option>
-<option value="10">R10 Cash</option>
-<option value="20">R20 Cash</option>
-<option value="30">R30 Cash</option>
-<option value="50">R50 Cash</option>
-<option value="100">R100 Cash</option>
-</select>
-</div>
-<div id="dataAmountBox" style="display:none;margin-top:8px">
-<label style="font-size:13px">Data — ONLY This Option:</label>
-<select id="withdrawDataAmount">
-<option value="5">R5 — 1GB TikTok — 24h — R5 Cash</option>
-</select>
-</div>
-<select id="withdrawNetwork" style="display:none"><option value="MTN">MTN</option><option value="Vodacom">Vodacom</option><option value="Cell C">Cell C</option><option value="Telkom">Telkom</option></select>
-<input id="walletInput" placeholder="Paste your Walt Dollars address - starts with UQ...">
-<div class="wallet-hint" id="withdrawHintBox"><b id="withdrawHintTitle">💵 Dollars (USDT) - Walt</b><p id="withdrawHint" style="margin-top:4px">In Walt: Tap Dollars > Deposit > Copy UQ... address. NOT T... (TRC20 NOT accepted). WALT = Telegram Wallet @wallet.</p></div>
+<input id="walletInput" placeholder="Capitec 10 digits / Gram UQ... / Tron T... / USDT T... / Walt UQ...">
+<div class="wallet-hint" id="withdrawHintBox"><b id="withdrawHintTitle">🏦 Capitec / Bank</b><p id="withdrawHint" style="margin-top:4px">Capitec must be 10 digits. Gram 48 chars UQ..., Tron/USDT 34 chars T..., Walt UQ...</p></div>
 <button class="bigbtn" onclick="requestWithdraw()">✅ REQUEST WITHDRAWAL</button>
 <p id="withdrawStatus" style="margin-top:8px;color:#0f0"></p>
-<p style="font-size:11px;color:#aaa;margin-top:8px" id="withdrawBottomNote">Withdraw = CASH BALANCE ONLY.<br>Airtime = CASH.<br>Data = R5 Cash ONLY, 1GB TikTok 24h.<br>Coins must be Converted to Cash first.</p>
+<p style="font-size:11px;color:#aaa;margin-top:8px" id="withdrawBottomNote">Withdraw = CASH BALANCE ONLY.<br>Coins must be Converted to Cash first.<br>Wallet is verified before sending to Admin.</p>
 </div>
 <div class="card"><h3>📜 Withdraw History</h3><p style="font-size:12px;color:#aaa">Approved = Paid ✅ &nbsp; Declined = Rejected ❌ &nbsp; Pending = Waiting ⏳</p><div id="withdrawHistory" style="margin-top:8px">Loading history...</div><button class="bigbtn" style="background:#222;color:#fff;border:1px solid #FFD700" onclick="loadWithdrawHistory()">🔄 REFRESH HISTORY</button></div>
 </div>
@@ -296,7 +297,7 @@ async function loadUser(){
     updateUI(); saveToPhone(); refreshRate(); loadTasks(); loadLeaderboard(); loadVideos(currentYtType); loadVipPlans();
   }catch(e){ console.log('loadUser failed', e); renderFallbackBuyButtons(); loadTasks(); loadLeaderboard(); loadVideos(currentYtType); loadVipPlans(); }
 }
-  function updateUI(){
+function updateUI(){
   if(!user) return;
   const perAd = { cash: flatAdCash(), coins: 5, usd: flatAdCash(), dailyLimit: 20, minWithdrawUSDT: 20 };
   const dailyLimit=levelAds(user.level||1); user.dailyLimit=dailyLimit; user.withdrawMin=levelMinCoins(user.level||1);
@@ -318,12 +319,12 @@ async function loadUser(){
   document.getElementById('dailyBar').style.width=(dailyAds/dailyLimit*100) + '%';
   document.getElementById('dailyBar').style.background=dailyAds>=dailyLimit?'#ff4444':'#FFD700';
   document.getElementById('dailyLeftLabel').innerText=dailyAds>=dailyLimit ? '❌ Limit reached! Level ' + (user.level||1) + ' = ' + dailyLimit + '/day. Buy Level ' + ((user.level||1)+1) + ' for ' + (dailyLimit+20) + '/day' : dailyLeft + ' left today • Max ' + C + (dailyLeft*flatAdCash()).toFixed(2) + ' more today';
-  document.getElementById('minWithdrawLabel').innerText='Min: ' + minLabel + ' CASH ONLY (Capitec/WALT) • Airtime CASH • Data: R5 Cash ONLY • Convert Coins → Cash to withdraw';
+  document.getElementById('minWithdrawLabel').innerText='Min: ' + minLabel + ' CASH ONLY • Convert Coins → Cash to withdraw';
   const btn=document.getElementById('watchBtn');
   if(dailyAds>=dailyLimit){ btn.disabled=true; btn.innerText='❌ DAILY LIMIT (' + dailyAds + '/' + dailyLimit + ')'; } else { btn.disabled=false; btn.innerText='▶️ WATCH 2 ADS & EARN'; }
-  document.getElementById('inviteReward').innerText=region==='SA' ? 'Reward: R' + (0.50*USDT_TO_ZAR).toFixed(2) + ' + 50 Coins per friend' : 'Reward: $0.10 + 10 Coins per friend';
-  document.getElementById('withdrawInfo').innerText='Min: ' + minLabel + ' CASH ONLY (Capitec/WALT) • Airtime CASH • Data R5 Cash ONLY • Convert Coins → Cash first';
-  document.getElementById('withdrawUSDTInfo').innerText='Withdraw CASH ONLY • Your Cash: ' + C + user.balance.toFixed(2) + ' / ' + minLabel + ' needed • Coins: ' + user.coins + ' (Convert to Cash first) • Airtime: ' + C + '5 Cash • Data: R5 Cash';
+  document.getElementById('inviteReward').innerText=region==='SA' ? 'Reward: R' + (0.50*USDT_TO_ZAR).toFixed(2) + ' + 50 Coins per friend (after friend watches 10 ads)' : 'Reward: $0.10 + 10 Coins per friend (after friend watches 10 ads)';
+  document.getElementById('withdrawInfo').innerText='Min: ' + minLabel + ' CASH ONLY • Convert Coins → Cash first';
+  document.getElementById('withdrawUSDTInfo').innerText='Withdraw CASH ONLY • Your Cash: ' + C + user.balance.toFixed(2) + ' / ' + minLabel + ' needed • Coins: ' + user.coins + ' (Convert to Cash first)';
   if(region==='SA'){
     document.getElementById('usdtBoxTitle').innerText='💱 CONVERT USDT → RAND (LIVE)';
     document.getElementById('usdtRateLine').innerText='Rate: 1 USDT = R' + USDT_TO_ZAR.toFixed(2) + ' • LIVE';
@@ -333,17 +334,17 @@ async function loadUser(){
     document.getElementById('usdtRateLine').innerText='Rate: 1 USDT = $1.00 • LIVE';
     document.getElementById('usdtExamples').innerText='20 USDT = $20.00 • 50 USDT = $50.00 • ' + flatAdLabel() + ' per 2 ads + 5 Coins';
   }
-  var wt=document.getElementById('withdrawTopNote'); if(wt) wt.innerText='Capitec / WALT: Min ' + minLabel + ' CASH ONLY • Airtime CASH • Data: R5 Cash ONLY';
-  var wb=document.getElementById('withdrawBottomNote'); if(wb) wb.innerHTML='Withdraw = CASH BALANCE ONLY.<br>Airtime = CASH.<br>Data = R5 Cash ONLY, 1GB TikTok 24h.<br>Coins must be Converted to Cash first.';
+  var wt=document.getElementById('withdrawTopNote'); if(wt) wt.innerText='Capitec / Gram / Tron / USDT / Walt: Min ' + minLabel + ' CASH ONLY';
+  var wb=document.getElementById('withdrawBottomNote'); if(wb) wb.innerHTML='Withdraw = CASH BALANCE ONLY.<br>Coins must be Converted to Cash first.<br>Wallet is verified before sending to Admin.';
   var vd=document.getElementById('vipDesc'); if(vd) vd.innerText='VIP = Coins / Stars ONLY • Coins = Cash or VIP • Min: ' + minLabel + ' CASH ONLY • ' + flatAdLabel() + ' per 2 ads + 5 Coins';
-  var od=document.getElementById('offerwallDesc'); if(od) od.innerText='Complete offers, install apps, surveys → Get Coins → Convert to Cash. ' + coinsToCashLabel();
+  var od=document.getElementById('offerwallDesc'); if(od) od.innerText='Complete offers, install apps, surveys → Get Coins → Convert to Cash. ' + coinsToCashLabel() + ' • You get 50%';
   var wm=document.getElementById('withdrawMethod');
   if(wm){
-    wm.options[0].text='💵 Dollars (USDT) - Walt — Min ' + minLabel + ' CASH';
+    wm.options[0].text='🏦 Capitec / Bank — Min ' + minLabel + ' CASH';
     wm.options[1].text='👛 Gram - Walt — Min ' + minLabel + ' CASH';
-    wm.options[2].text='🏦 Capitec / Bank — ' + minLabel + ' CASH';
-    wm.options[3].text='📱 Airtime — CASH ONLY';
-    wm.options[4].text='📶 Data — R5 1GB TikTok 24h ONLY (R5 Cash)';
+    wm.options[2].text='🔷 Tron - TRC20 — Min ' + minLabel + ' CASH';
+    wm.options[3].text='💵 Tether USDT - TRC20 — Min ' + minLabel + ' CASH';
+    wm.options[4].text='💵 Dollars (USDT) - Walt — Min ' + minLabel + ' CASH';
   }
   document.getElementById('btnSA').className=region==='SA'?'active':'';
   document.getElementById('btnUSA').className=region==='USA'?'active':'';
@@ -353,10 +354,7 @@ async function loadUser(){
   convertUSDTInput();
   saveToPhone();
 }
-function renderFallbackBuyButtons(){
-  // Buy Coins Separately REMOVED - Blue Topup packages only (id=packages)
-  return;
-}
+function renderFallbackBuyButtons(){ return; }
 async function loadVipPlans(){
   renderFallbackBuyButtons();
   try{
@@ -381,7 +379,6 @@ async function loadVipPlans(){
     }
     document.getElementById('vipPlansList').innerHTML=html;
     if(d.packages) document.getElementById('packages').innerHTML=d.packages.map(p=>'<label style="display:block;background:#1E3A6E;padding:10px;border-radius:10px;margin:6px 0"><input type="radio" name="pkg" value="' + p.id + '" ' + (p.id==='p29'?'checked':'') + ' onchange="selectedPackage=\'' + p.id + '\'"> <b>' + p.label + '</b></label>').join('');
-    // Buy Coins Separately REMOVED - Blue Topup packages only
   }catch(e){
     console.log('vip fallback', e);
     var v = document.getElementById('vipPlansList');
@@ -402,39 +399,29 @@ async function convertUSDTInput(){
   el.innerText='= R' + (usdt*USDT_TO_ZAR).toFixed(2);
 }
 function setUSDT(v){ document.getElementById('usdtInput').value=v; convertUSDTInput(); }
+// v2: CashFreeWorld Wallet - NO Airtime / NO Data logic
 function updateWithdrawInfo(){
   const m=document.getElementById('withdrawMethod').value;
   const minLabel = minLabelFor();
-  const C = cur();
   const walletInput=document.getElementById('walletInput');
   const hintEl=document.getElementById('withdrawHint');
   const hintTitle=document.getElementById('withdrawHintTitle');
-  const isAirtime = m==='Airtime';
-  const isData = m==='data';
-  document.getElementById('withdrawNetwork').style.display = (isAirtime || isData) ? 'block' : 'none';
-  document.getElementById('airtimeAmountBox').style.display = isAirtime ? 'block' : 'none';
-  document.getElementById('dataAmountBox').style.display = isData ? 'block' : 'none';
-  document.getElementById('withdrawHintBox').style.display = (m.includes('Walt')) ? 'block' : 'none';
   if(m === 'Dollars (USDT) - Walt'){
     if(walletInput) walletInput.placeholder='Paste your Walt Dollars address - starts with UQ...';
     if(hintTitle) hintTitle.innerText='💵 Dollars (USDT) - Walt';
-    if(hintEl) hintEl.innerText='Min: ' + minLabel + ' CASH ONLY • In Walt: Tap Dollars > Deposit > Copy UQ... address. NOT T... (TRC20 NOT accepted). WALT = @wallet.';
+    if(hintEl) hintEl.innerText='Min: ' + minLabel + ' CASH ONLY • In Walt: Tap Dollars > Deposit > Copy UQ... address.';
   } else if(m === 'Gram - Walt'){
-    if(walletInput) walletInput.placeholder='Paste your Walt Gram address - starts with UQ...';
+    if(walletInput) walletInput.placeholder='Paste your Walt Gram address - starts with UQ... 48 chars';
     if(hintTitle) hintTitle.innerText='👛 Gram - Walt';
-    if(hintEl) hintEl.innerText='Min: ' + minLabel + ' CASH ONLY • In Walt: Tap Gram > Deposit > Copy UQ... address.';
+    if(hintEl) hintEl.innerText='Min: ' + minLabel + ' CASH ONLY • Gram must be 48 chars starting UQ...';
+  } else if(m === 'Tron - TRC20' || m === 'Tether USDT - TRC20'){
+    if(walletInput) walletInput.placeholder='Paste Tron/USDT address - starts with T... 34 chars';
+    if(hintTitle) hintTitle.innerText='🔷 Tron / USDT - TRC20';
+    if(hintEl) hintEl.innerText='Min: ' + minLabel + ' CASH ONLY • Tron/USDT must be 34 chars starting T...';
   } else if(m === 'Capitec / Bank'){
-    if(walletInput) walletInput.placeholder='Your Capitec Account Number (' + minLabel + ' CASH ONLY)';
+    if(walletInput) walletInput.placeholder='Your Capitec Account Number (10 digits)';
     if(hintTitle) hintTitle.innerText='🏦 Capitec / Bank — ' + minLabel + ' CASH ONLY';
-    if(hintEl) hintEl.innerText='Uses CASH Balance: ' + minLabel + '. Convert Coins to Cash first!';
-  } else if(isAirtime){
-    if(walletInput) walletInput.placeholder='Phone number for Airtime e.g. 071...';
-    if(hintTitle) hintTitle.innerText='📱 Airtime — CASH ONLY';
-    if(hintEl) hintEl.innerText='CASH ONLY! Choose ' + C + '5 / ' + C + '10 / ' + C + '20 etc. Cash Balance: ' + C + (user?.balance||0).toFixed(2);
-  } else if(isData){
-    if(walletInput) walletInput.placeholder='Phone number for Data e.g. 071...';
-    if(hintTitle) hintTitle.innerText='📶 Data — R5 1GB TikTok 24h ONLY (R5 Cash)';
-    if(hintEl) hintEl.innerText='ONLY R5 Cash — 1GB TikTok — 24h. Cash Balance: R' + (user?.balance||0).toFixed(2);
+    if(hintEl) hintEl.innerText='Uses CASH Balance: ' + minLabel + '. Convert Coins to Cash first! Capitec must be 10 digits.';
   }
 }
 async function setRegion(newRegion){
@@ -493,27 +480,21 @@ async function buyCoinsBank(pkgId){
   const res = await fetch('/api/vip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId, name:userName, device_id:deviceId, action:'topup_request', packageId:pkgId, proof})});
   const d = await res.json(); alert(d.msg);
 }
-async function buyPointsBank(pkgId){
-  alert('Points removed. Buy VIP with Coins / Stars only.');
-  return;
-}
-async function buyWithStars(type, pkgId){
-  alert('⭐ Stars = VIP ONLY.\nBuy a VIP Level with Stars in the VIP section.');
-  return;
-}
+async function buyPointsBank(pkgId){ alert('Points removed. Buy VIP with Coins / Stars only.'); return; }
+async function buyWithStars(type, pkgId){ alert('⭐ Stars = VIP ONLY.\nBuy a VIP Level with Stars in the VIP section.'); return; }
+// v2: CashFreeWorld Wallet Verify BEFORE withdraw - NO Airtime / NO Data
 async function requestWithdraw(){
   const method=document.getElementById('withdrawMethod').value;
   const wallet=document.getElementById('walletInput').value.trim();
-  const network=document.getElementById('withdrawNetwork').value;
-  const amount = (method==='data') ? 5 : (document.getElementById('withdrawAmount') ? document.getElementById('withdrawAmount').value : 5);
   if(!wallet) return alert('Enter your wallet / number first');
-  if(method.toLowerCase().includes('paypal') || method.toLowerCase().includes('trc20')){ return alert('❌ PayPal and USDT TRC20 are REMOVED.'); }
-  if(method === 'Dollars (USDT) - Walt' || method === 'Gram - Walt'){ if(!wallet.startsWith('UQ')){ return alert('❌ Wrong address! Walt addresses start with UQ...'); } }
+  if(method.toLowerCase().includes('trc20') && method.indexOf('Tether')<0 && method.indexOf('Tron')<0){ return alert('❌ PayPal and USDT TRC20 are REMOVED.'); }
+  // Verify wallet first - same as CashFreeWorld
+  const vr = await fetch('/api/verify-wallet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:method, wallet:wallet})});
+  const vv = await vr.json();
+  if(!vv.valid){ alert('Wrong Wallet:\n'+vv.error+'\n\nAdmin NOT notified.'); return; }
   let backendMethod = method;
   if(method==='Capitec / Bank') backendMethod='capitec';
-  if(method==='Airtime') backendMethod='airtime';
-  if(method==='data') backendMethod='data';
-  const res=await fetch('/api/withdraw',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId, userId:userId, name:userName, method:backendMethod, wallet:wallet, detail:wallet, network, amount: parseInt(amount)})});
+  const res=await fetch('/api/withdraw',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId, userId:userId, name:userName, method:backendMethod, wallet:wallet, detail:wallet})});
   const d=await res.json();
   document.getElementById('withdrawStatus').innerText=d.success ? '✅ Request sent! ' + (d.msg||'') + ' Admin pays in 24h.' : (d.error||d.msg||'Failed');
   if(d.success){ loadUser(); loadWithdrawHistory(); }
@@ -624,6 +605,11 @@ setTimeout(function(){
   }
 }, 8000);
 window.addEventListener('error', function(e){ console.log('JS ERROR:', e.message); });
+// v2 PWA
+var deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredPrompt=e;var b=document.getElementById('pwaBanner');if(b)b.style.display='block';});
+var pwaBtn=document.getElementById('pwaInstallBtn');
+if(pwaBtn) pwaBtn.addEventListener('click',async function(){if(!deferredPrompt){alert('To Install: Browser Menu > Add to Home Screen');return;}deferredPrompt.prompt();var r=await deferredPrompt.userChoice;if(r.outcome==='accepted'){document.getElementById('pwaBanner').style.display='none';}deferredPrompt=null;});
+if('serviceWorker' in navigator){window.addEventListener('load',function(){if(localStorage.getItem('shaya_version')==='v2'){navigator.serviceWorker.register('/sw.js').then(function(){console.log('Shaya PWA SW OK v2');}).catch(function(e){console.log('SW fail',e);});}});}
 </script>
-</body>
-</html>
+</body></html>
