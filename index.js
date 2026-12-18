@@ -1,6 +1,8 @@
-// ===== SHAYA WATCH BOT - FULL - v3 - NO SUPABASE - db.json like others =====
+// ===== SHAYA WATCH BOT - FULL - v4 - PROFITABLE COINS-ONLY - NO SUPABASE =====
 // Bot: @ShayaWatchAllBot | Giga 9114 + Offerwall 9114 + OnclickA 472254
-// RULES: Ads R0.05 + 5 Coins, Coins = Cash or VIP. VIP = Coins / Stars ONLY. WITHDRAW = CASH BALANCE ONLY. NO Airtime. NO Data.
+// MODEL LIKE SHAYAEARN / CASHFREEWORLD: Earn Coins ONLY -> Convert Coins to Cash -> Withdraw Cash
+// Watch 2 Ads = +5 Coins | Quiz +2 | Daily +20 | Convert 1000 Coins = R2.50 / $0.25 | Min Withdraw 20,000 Coins = R50 / $5
+// Offerwall: User gets 50% in Coins, You keep 50% cash = PROFIT
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -17,7 +19,7 @@ const ADMIN_ID = parseInt(process.env.ADMIN_ID || '0');
 const GROUP_URL = 'https://t.me/ShayaEarnNetwork';
 const TOPUP_ACCOUNT = '1893275807';
 
-// ===== db.json - LIKE CASHFREEWORLD / SHAYAEARN =====
+// ===== db.json - LIKE OTHERS =====
 const DB_FILE = path.join(__dirname, 'db.json');
 let db = { users: {}, withdrawals: [], vipRequests: [], offerwallRewards: [] };
 try{ if(fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE,'utf8')); }catch(e){}
@@ -39,24 +41,22 @@ refreshRate(); setInterval(refreshRate, 30*60*1000);
 function todayStr(){ return new Date().toISOString().slice(0,10); }
 function giveText(coins){ return coins ? '+'+coins+' Coins' : 'Nothing'; }
 function giveLine(coins){ return coins ? coins+' Coins' : 'Nothing'; }
-const MIN_WITHDRAW_USA = 20;
+const MIN_WITHDRAW_USA = 5;
 const LEVEL_NAMES = ['Free','Starter','Bronze','Bronze+','Silver','Silver+','Gold','Gold+','Platinum','Platinum+','Diamond','Diamond+','Ruby','Ruby+','Emerald','Emerald+','Sapphire','Sapphire+','Master','KING'];
 const LEVEL_STARS = [0,10,20,35,50,75,100,130,170,210,260,320,380,450,550,650,800,1000,1300,2000];
 const LEVEL_COINS = [0,100,200,350,500,750,1000,1300,1700,2100,2600,3200,3800,4500,5500,6500,8000,10000,13000,18000];
-const LEVEL_AD_USD = [0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005,0.005];
-const LEVEL_AD_CASH_SA = [0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05,0.05];
-const LEVEL_AD_COINS = [5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5];
-const LEVEL_QUIZ = [25,25,25,30,30,35,35,40,40,50,50,60,60,70,70,80,80,90,90,100];
-function levelAds(level){ return 20 * Math.max(1, level||1); }
-function levelMinCoins(level){ return Math.max(2000, 21000 - (Math.max(1,level||1)-1)*1000); }
-function levelMinRand(level){ return Math.floor(levelMinCoins(level)/60); }
+const LEVEL_QUIZ = [2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2];
+function levelAds(level){ return 10; }
+function levelMinCoins(level){ return 20000; }
+function levelMinRand(level){ return 50; }
 const LEVELS = {};
-for(let i=0;i<20;i++){ const lvl=i+1; LEVELS[lvl] = { name: LEVEL_NAMES[i], starsCost: LEVEL_STARS[i], coinsCost: LEVEL_COINS[i], adReward: LEVEL_AD_COINS[i], adCashSA: LEVEL_AD_CASH_SA[i], adUSD: LEVEL_AD_USD[i], withdrawMin: levelMinCoins(lvl), quizReward: LEVEL_QUIZ[i], adLimit: levelAds(lvl), minWithdrawUSDT: 20, minWithdrawSA: levelMinRand(lvl), minWithdrawUSA: 20 }; }
+for(let i=0;i<20;i++){ const lvl=i+1; LEVELS[lvl] = { name: LEVEL_NAMES[i], starsCost: LEVEL_STARS[i], coinsCost: LEVEL_COINS[i], adReward: 5, adCashSA: 0, adUSD: 0, withdrawMin: 20000, quizReward: 2, adLimit: 10, minWithdrawUSDT: 5, minWithdrawSA: 50, minWithdrawUSA: 5 }; }
 function getLevel(u){ return LEVELS[u.level || 1]; }
 function getVipName(u){ return (LEVELS[u.level || 1] && LEVELS[u.level || 1].name || 'FREE').toUpperCase(); }
 function curFor(u){ return u && u.region==='USA' ? '$' : 'R'; }
-function minLabelFor(u){ if(u && u.region==='USA') return '$20'; return 'R'+levelMinRand(u?.level||1); }
-function perAdLabelFor(u){ return u && u.region==='USA' ? '$0.005' : 'R0.05'; }
+function minLabelFor(u){ return u && u.region==='USA' ? '$5' : 'R50'; }
+function perAdLabelFor(u){ return '+5 Coins'; }
+function coinRate(u){ return u && u.region==='USA' ? 0.00025 : 0.0025; }
 const QUIZ_UNLOCK_ADS = 10;
 const TOPUP_PACKAGES = [
   { id:'p29', coins:500, price:29, label:'R29 - 500 Coins ONLY' },
@@ -86,11 +86,10 @@ const OFFERWALL = [
   {id:'ads_50', title:'Watch 50 Ads', reward:100},
 ];
 const tasksList = [
-  { id: 1, title: 'Join Shaya Earn Network', link: GROUP_URL, reward_cash: 0.05, reward_coins: 20, type: 'join_group', desc: 'Join the group, then Claim' },
-  { id: 2, title: 'Invite 3 Friends', link: 'https://t.me/ShayaWatchAllBot', reward_cash: 0.10, reward_coins: 50, type: 'invite_3', desc: 'Invite 3 friends with your link' },
-  { id: 3, title: 'Share Shaya Watch on WhatsApp', link: 'https://t.me/ShayaWatchAllBot', reward_cash: 0.05, reward_coins: 10, type: 'share_whatsapp', desc: 'Share to WhatsApp, then Claim' },
+  { id: 1, title: 'Join Shaya Earn Network', link: GROUP_URL, reward_cash: 0, reward_coins: 20, type: 'join_group', desc: 'Join the group, then Claim' },
+  { id: 2, title: 'Invite 3 Friends', link: 'https://t.me/ShayaWatchAllBot', reward_cash: 0, reward_coins: 50, type: 'invite_3', desc: 'Invite 3 friends with your link' },
+  { id: 3, title: 'Share Shaya Watch on WhatsApp', link: 'https://t.me/ShayaWatchAllBot', reward_cash: 0, reward_coins: 10, type: 'share_whatsapp', desc: 'Share to WhatsApp, then Claim' },
 ];
-// In-memory mirrors of db.json - synced on every write
 const users = new Map(Object.entries(db.users || {}));
 const withdrawals = db.withdrawals;
 const vipRequests = db.vipRequests;
@@ -137,13 +136,12 @@ async function updateUser(id, patch){
 function formatUserForFrontend(u){
   if(u.dailyDate!==todayStr()){ u.dailyAds=0; u.dailyDate=todayStr(); }
   const lvl = getLevel(u);
-  const perAd = { cash: u.region==='SA'? lvl.adCashSA : lvl.adUSD, coins: lvl.adReward, usd: u.region==='SA'? lvl.adCashSA : lvl.adUSD, dailyLimit: lvl.adLimit, minWithdrawUSDT: 20 };
-  const dailyLimit = perAd.dailyLimit, dailyAds = u.dailyAds || 0, dailyLeft = Math.max(0, dailyLimit-dailyAds);
+  const perAd = { cash: 0, coins: 5, usd: 0, dailyLimit: 10, minWithdrawUSDT: 5 };
+  const dailyLimit = 10, dailyAds = u.dailyAds || 0, dailyLeft = Math.max(0, dailyLimit-dailyAds);
   const usdtBal = u.region==='SA' ? (u.balance/USDT_TO_ZAR) : u.balance;
-  const minCash = u.region==='SA' ? levelMinRand(u.level||1) : MIN_WITHDRAW_USA;
-  return { id: u.id, user_id: u.user_id || u.id, username: u.username, first_name: u.first_name, name: u.name, region: u.region, currency: u.currency, balance: u.balance, coins: u.coins, points: 0, level: u.level, total_ads: u.total_ads, referrals: u.referrals, streak: u.streak, total_earned: u.total_earned, vip_level: getVipName(u), vipBadge: getVipName(u), vip_until: u.vip_until, levelName: lvl.name, perAd: perAd, dailyLimit: dailyLimit, dailyAds: dailyAds, dailyLeft: dailyLeft, minWithdrawUSDT: 20, minCash: minCash, minLabel: u.region==='SA'?'R'+levelMinRand(u.level||1):'$20', usdtToZar: USDT_TO_ZAR, usdtBalance: parseFloat(usdtBal.toFixed(4)), unlockedLevels: u.unlockedLevels || [1], levelExpiresAt: u.levelExpiresAt || 0, expiresInDays: u.levelExpiresAt? Math.max(0, Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0, withdrawMin: lvl.withdrawMin, quizUnlocked: (u.total_ads||0)>=QUIZ_UNLOCK_ADS, quizNeed: Math.max(0, QUIZ_UNLOCK_ADS-(u.total_ads||0)) };
+  return { id: u.id, user_id: u.user_id || u.id, username: u.username, first_name: u.first_name, name: u.name, region: u.region, currency: u.currency, balance: u.balance, coins: u.coins, points: 0, level: u.level, total_ads: u.total_ads, referrals: u.referrals, streak: u.streak, total_earned: u.total_earned, vip_level: getVipName(u), vipBadge: getVipName(u), vip_until: u.vip_until, levelName: lvl.name, perAd: perAd, dailyLimit: dailyLimit, dailyAds: dailyAds, dailyLeft: dailyLeft, minWithdrawUSDT: 5, minCash: 50, minLabel: u.region==='SA'?'R50':'$5', usdtToZar: USDT_TO_ZAR, usdtBalance: parseFloat(usdtBal.toFixed(4)), unlockedLevels: u.unlockedLevels || [1], levelExpiresAt: u.levelExpiresAt || 0, expiresInDays: u.levelExpiresAt? Math.max(0, Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0, withdrawMin: 20000, quizUnlocked: (u.total_ads||0)>=QUIZ_UNLOCK_ADS, quizNeed: Math.max(0, QUIZ_UNLOCK_ADS-(u.total_ads||0)) };
 }
-function getPerAd(u){ const lvl=getLevel(u); return { cash: u.region==='SA'? lvl.adCashSA : lvl.adUSD, coins: lvl.adReward, usd: u.region==='SA'? lvl.adCashSA : lvl.adUSD, dailyLimit: lvl.adLimit, minWithdrawUSDT: 20 }; }
+function getPerAd(u){ return { cash:0, coins:5, usd:0, dailyLimit:10, minWithdrawUSDT:5 }; }
 function verifyWalletCFW(method, wallet){
   wallet = (wallet||'').trim();
   if(!wallet) return {valid:false, error:'Enter wallet'};
@@ -170,18 +168,17 @@ function verifyWalletCFW(method, wallet){
 let bot = null;
 if(BOT_TOKEN){ try{ bot = new Telegraf(BOT_TOKEN); console.log('Bot created - Shaya Watch Bot'); }catch(e){ console.log('Bot create failed', e.message); } }
 app.get('/health', function(req,res){ res.json({ok:true, bot:'Shaya Watch Bot', time:new Date().toISOString()}); });
-app.get('/api/version', function(req,res){ res.json({version:'shaya-watch-bot-v3-no-supabase-dbjson', giga:'9114', onclicka:'472254', minSA:'Dynamic R350->R33', minUSA:'$20', withdraw:'CASH BALANCE ONLY', airtime:'REMOVED', data:'REMOVED', perAdSA:'R0.05 per 2 ads + 5 Coins', perAdUSA:'$0.005 per 2 ads + 5 Coins', adMode:'2-in-1', coins:'Cash or VIP', vip:'Coins / Stars ONLY'}); });
+app.get('/api/version', function(req,res){ res.json({version:'shaya-watch-bot-v4-profitable-coins-only', giga:'9114', onclicka:'472254', minSA:'R50', minUSA:'$5', minCoins:20000, withdraw:'CASH BALANCE ONLY - Convert First', perAd:'+5 Coins per 2 ads', convert:'1000 Coins = R2.50 / $0.25', adMode:'2-in-1', coins:'Cash or VIP', vip:'Coins / Stars ONLY'}); });
 app.get('/', function(req,res){ res.sendFile(path.join(__dirname, 'index.html')); });
 app.get('/api/rate', async function(req,res){ const r = await refreshRate(); res.json({usdtToZar:r, usdt:1, zar:r, usd:1}); });
 app.get('/api/convert-usdt', async function(req,res){ const usdt=parseFloat(req.query.usdt || 0); const r=await refreshRate(); res.json({usdt:usdt, zar:(usdt*r).toFixed(2), usd:usdt.toFixed(2), rate:r, usdtToZar:r}); });
-app.get('/api/vip-plans', async function(req,res){ const region=req.query.region || 'SA'; const out={}; for(let i=1;i<=20;i++){ const l=LEVELS[i]; out[l.name]= { name:l.name, level:i, perAdUSD:l.adUSD, perAdCash: region==='SA'? l.adCashSA:l.adUSD, perAdCoins:l.adReward, dailyLimit:l.adLimit, minWithdrawUSDT:20, days:30, stars:l.starsCost, coinsCost:l.coinsCost, withdrawMin:l.withdrawMin, minRand: levelMinRand(i) }; } res.json(out); });
+app.get('/api/vip-plans', async function(req,res){ const region=req.query.region || 'SA'; const out={}; for(let i=1;i<=20;i++){ const l=LEVELS[i]; out[l.name]= { name:l.name, level:i, perAdCoins:5, perAdCash:0, dailyLimit:10, minWithdrawUSDT:5, days:30, stars:l.starsCost, coinsCost:l.coinsCost, withdrawMin:20000, minRand:50 }; } res.json(out); });
 app.get('/api/user/:id', async function(req,res){ const u = await getUserAsync(req.params.id, null); if(!u) return res.json({error:'user not found - send /start in bot first'}); res.json(formatUserForFrontend(u)); });
-app.post('/api/sync', async function(req,res){ const b=req.body; let u = await getUserAsync(b.user_id, null); const patch={}; if(b.balance!==undefined) patch.balance=parseFloat(b.balance); if(b.coins!==undefined) patch.coins=parseInt(b.coins); if(b.total_ads!==undefined) patch.total_ads=parseInt(b.total_ads); if(b.referrals!==undefined) patch.referrals=parseInt(b.referrals); if(b.streak!==undefined) patch.streak=parseInt(b.streak); if(b.total_earned!==undefined) patch.total_earned=parseFloat(b.total_earned); if(b.region){ patch.region=b.region; patch.currency=b.region==='USA'?'$':'R'; } if(b.vip_level) patch.vip_level=b.vip_level; const updated = await updateUser(u.id, patch); res.json({success:true, user:formatUserForFrontend(updated)}); });
+app.post('/api/sync', async function(req,res){ const b=req.body; let u = await getUserAsync(b.user_id, null); const patch={}; if(b.balance!==undefined) patch.balance=parseFloat(b.balance); if(b.coins!==undefined) patch.coins=parseInt(b.coins); if(b.total_ads!==undefined) patch.total_ads=parseInt(b.total_ads); if(b.referrals!==undefined) patch.referrals=parseInt(b.referrals); if(b.streak!==undefined) patch.streak=parseInt(b.streak); if(b.region){ patch.region=b.region; patch.currency=b.region==='USA'?'$':'R'; } if(b.vip_level) patch.vip_level=b.vip_level; const updated = await updateUser(u.id, patch); res.json({success:true, user:formatUserForFrontend(updated)}); });
 app.post('/api/set-region', async function(req,res){ const b=req.body; if(b.region!=='SA' && b.region!=='USA') return res.json({error:'Invalid region'}); let u = await getUserAsync(b.user_id, null); if(u.region===b.region) return res.json({success:true, user:formatUserForFrontend(u)}); const rate=await refreshRate(); const oldRegion=u.region, oldBalance=u.balance; let newBalance=oldBalance; if(oldRegion==='SA'&&b.region==='USA') newBalance=oldBalance/rate; else if(oldRegion==='USA'&&b.region==='SA') newBalance=oldBalance*rate; const updated=await updateUser(u.id, {region:b.region, currency:b.region==='USA'?'$':'R', balance:parseFloat(newBalance.toFixed(2))}); res.json({success:true, user:formatUserForFrontend(updated)}); });
 app.post('/api/verify-wallet', async function(req,res){
   const v = verifyWalletCFW(req.body.method||'', req.body.wallet||'');
   if(!v.valid) return res.json(v);
-  if(req.body.txHash && req.body.targetLevel){ v.details += ' | Tx '+(req.body.txHash||'').slice(0,8)+'... - Admin check manually'; }
   res.json(v);
 });
 app.post('/api/verify-topup', async function(req,res){
@@ -189,41 +186,37 @@ app.post('/api/verify-topup', async function(req,res){
   if(!pkg) return res.json({valid:false, error:'Package not found'});
   res.json({valid:true, details:'Topup '+pkg.label+' - Proof "'+(req.body.txHash||req.body.proof||'').slice(0,12)+'..." - Admin check Capitec '+TOPUP_ACCOUNT+' manually'});
 });
+// ===== WATCH - COINS ONLY =====
 app.post('/api/watch', async function(req,res){
   const u0=req.body; let u=await getUserAsync(u0.user_id, null);
   if(u0.adCount!==undefined && parseInt(u0.adCount)<2) return res.json({error:'Watch 2 ads first! 2 Ads = 1 Reward. You watched '+(u0.adCount||0)+'/2.'});
   if(u.dailyDate!==todayStr()){ u.dailyAds=0; u.dailyDate=todayStr(); }
-  const perAd=getPerAd(u);
-  if((u.dailyAds||0)>=perAd.dailyLimit) return res.json({error:'Daily limit reached! '+getVipName(u)+' = '+perAd.dailyLimit+'/day. Buy Level '+((u.level||1)+1)+' for '+levelAds((u.level||1)+1)+'/day!', dailyAds:u.dailyAds, dailyLimit:perAd.dailyLimit});
-  const updated=await updateUser(u.id, { balance: parseFloat((u.balance+perAd.cash).toFixed(2)), coins: u.coins+perAd.coins, total_ads:(u.total_ads||0)+1, total_earned: parseFloat(((u.total_earned||0)+perAd.cash).toFixed(2)), dailyAds:(u.dailyAds||0)+1, dailyDate:todayStr(), lastAd:Date.now(), adsToday:(u.adsToday||0)+1, lastAdDay:todayStr() });
+  if((u.dailyAds||0)>=10) return res.json({error:'Daily limit reached! 10/day. Come back tomorrow.', dailyAds:u.dailyAds, dailyLimit:10});
+  const updated=await updateUser(u.id, { coins: u.coins+5, total_ads:(u.total_ads||0)+1, dailyAds:(u.dailyAds||0)+1, dailyDate:todayStr(), lastAd:Date.now(), adsToday:(u.adsToday||0)+1, lastAdDay:todayStr() });
   if(updated.total_ads===10 && u.referred_by && !u.referralPaid){
     try{
       let ref = await getUser(u.referred_by);
       if(ref){
-        const isSA = ref.region==='SA';
-        const bonusCash = isSA ? 0.50*USDT_TO_ZAR : 0.10;
-        const bonusCoins = isSA ? 50 : 10;
-        await updateUser(ref.id, {balance: parseFloat((ref.balance+bonusCash).toFixed(2)), coins: ref.coins+bonusCoins, referrals: ref.referrals+1, total_earned: parseFloat(((ref.total_earned||0)+bonusCash).toFixed(2))});
+        await updateUser(ref.id, {coins: ref.coins+50, referrals: ref.referrals+1});
         await updateUser(u.id, {referralPaid:true});
       }
     }catch(e){}
   }
-  res.json({success:true, earnedCash:parseFloat(perAd.cash.toFixed(2)), earnedCoins:perAd.coins, earnedUSD:perAd.usd, dailyAds:updated.dailyAds, dailyLimit:perAd.dailyLimit, dailyLeft:perAd.dailyLimit-updated.dailyAds, balance:updated.balance, adMode:'2-in-1'});
+  res.json({success:true, earnedCash:0, earnedCoins:5, dailyAds:updated.dailyAds, dailyLimit:10, dailyLeft:10-updated.dailyAds, balance:updated.balance, adMode:'2-in-1'});
 });
 app.post('/api/earn', async function(req,res){
   const b=req.body;
   const id = b.userId || b.user_id;
   const u = await getUserAsync(id, b.name, {device_id:b.device_id});
   const lvl=getLevel(u);
-  if(b.action==='balance') return res.json({coins:u.coins, totalEarned:u.total_earned, adsWatched:u.total_ads, level:u.level||1, levelName:lvl.name, points:0, tasks:OFFERWALL, tasksDone:u.tasksDone, quizUnlocked:(u.total_ads||0)>=QUIZ_UNLOCK_ADS, quizNeed:Math.max(0,QUIZ_UNLOCK_ADS-(u.total_ads||0)), withdrawMin:lvl.withdrawMin, unlockedLevels:u.unlockedLevels||[1], levelExpiresAt:u.levelExpiresAt||0, expiresInDays:u.levelExpiresAt?Math.max(0,Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0});
+  if(b.action==='balance') return res.json({coins:u.coins, totalEarned:u.total_earned, adsWatched:u.total_ads, level:u.level||1, levelName:lvl.name, points:0, tasks:OFFERWALL, tasksDone:u.tasksDone, quizUnlocked:(u.total_ads||0)>=QUIZ_UNLOCK_ADS, quizNeed:Math.max(0,QUIZ_UNLOCK_ADS-(u.total_ads||0)), withdrawMin:20000, unlockedLevels:u.unlockedLevels||[1], levelExpiresAt:u.levelExpiresAt||0, expiresInDays:u.levelExpiresAt?Math.max(0,Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0});
   if(b.action==='ad'){
     if(b.adCount!==undefined && parseInt(b.adCount)<2) return res.json({coins:u.coins, msg:'Watch 2 ads first! 2 Ads = 1 Reward.'});
     if(u.dailyDate!==todayStr()){ u.dailyAds=0; u.dailyDate=todayStr(); }
-    const perAd=getPerAd(u);
-    if((u.dailyAds||0)>=perAd.dailyLimit) return res.json({coins:u.coins, msg:'Daily limit '+perAd.dailyLimit+' reached. Go VIP!'});
+    if((u.dailyAds||0)>=10) return res.json({coins:u.coins, msg:'Daily limit 10 reached. Come back tomorrow!'});
     if(Date.now()-(u.lastAd||0)<10000) return res.json({coins:u.coins, msg:'Wait 10 sec'});
-    const upd=await updateUser(u.id, {coins:u.coins+perAd.coins, balance:parseFloat((u.balance+perAd.cash).toFixed(2)), total_earned:parseFloat((u.total_earned+perAd.cash).toFixed(2)), total_ads:u.total_ads+1, dailyAds:u.dailyAds+1, dailyDate:todayStr(), lastAd:Date.now(), adsToday:(u.adsToday||0)+1, lastAdDay:todayStr()});
-    return res.json({coins:upd.coins, msg:'+'+perAd.coins+' Coins + '+u.currency+perAd.cash.toFixed(2)+'! Balance: '+upd.coins+' coins'});
+    const upd=await updateUser(u.id, {coins:u.coins+5, total_ads:u.total_ads+1, dailyAds:u.dailyAds+1, dailyDate:todayStr(), lastAd:Date.now(), adsToday:(u.adsToday||0)+1, lastAdDay:todayStr()});
+    return res.json({coins:upd.coins, msg:'+5 Coins! Balance: '+upd.coins+' coins'});
   }
   if(b.action==='quiz'){
     if((u.total_ads||0)<QUIZ_UNLOCK_ADS) return res.json({coins:u.coins, msg:'Quiz Locked! Watch '+(QUIZ_UNLOCK_ADS-(u.total_ads||0))+' more ads.', locked:true});
@@ -233,8 +226,8 @@ app.post('/api/earn', async function(req,res){
   if(b.action==='quiz_done'){
     if((u.total_ads||0)<QUIZ_UNLOCK_ADS) return res.json({coins:u.coins, msg:'Quiz locked. Watch 10 ads first.'});
     if(Date.now()-(u.lastQuiz||0)<20*60*60*1000) return res.json({coins:u.coins, msg:'Already played today'});
-    const upd = b.score>=3 ? await updateUser(u.id, {coins:u.coins+lvl.quizReward, total_earned:u.total_earned+lvl.quizReward, lastQuiz:Date.now()}) : await updateUser(u.id, {lastQuiz:Date.now()});
-    return res.json({coins:upd.coins, msg: b.score>=3 ? 'Score '+b.score+'/5. +'+lvl.quizReward+' coins!' : 'Score '+b.score+'/5. Need 3+ to earn.'});
+    const upd = b.score>=3 ? await updateUser(u.id, {coins:u.coins+2, lastQuiz:Date.now()}) : await updateUser(u.id, {lastQuiz:Date.now()});
+    return res.json({coins:upd.coins, msg: b.score>=3 ? 'Score '+b.score+'/5. +2 coins!' : 'Score '+b.score+'/5. Need 3+ to earn.'});
   }
   if(b.action==='offerwall'){
     const task=OFFERWALL.find(function(t){ return t.id===b.taskId; });
@@ -243,7 +236,7 @@ app.post('/api/earn', async function(req,res){
     if(b.taskId==='ads_10' && (u.total_ads||0)<10) return res.json({coins:u.coins, msg:'Watch 10 ads first. You have '+u.total_ads});
     if(b.taskId==='ads_50' && (u.total_ads||0)<50) return res.json({coins:u.coins, msg:'Watch 50 ads first. You have '+u.total_ads});
     if(b.taskId==='invite_1' && (u.referrals||0)<1) return res.json({coins:u.coins, msg:'Invite 1 friend first'});
-    const upd=await updateUser(u.id, {tasksDone:(u.tasksDone||[]).concat([b.taskId]), coins:u.coins+task.reward, total_earned:u.total_earned+task.reward});
+    const upd=await updateUser(u.id, {tasksDone:(u.tasksDone||[]).concat([b.taskId]), coins:u.coins+task.reward});
     return res.json({coins:upd.coins, msg:task.title+' +'+task.reward+' coins!'});
   }
   res.json({coins:u.coins});
@@ -251,21 +244,23 @@ app.post('/api/earn', async function(req,res){
 app.post('/api/daily', async function(req,res){
   const u0=req.body; let u=await getUserAsync(u0.user_id, null);
   if(u.lastDaily===todayStr()) return res.json({error:'Already claimed today!'});
-  const isSA=u.region==='SA'; const bonusCash=isSA?0.05:0.003;
-  const updated=await updateUser(u.id, {balance:parseFloat((u.balance+bonusCash).toFixed(2)), coins:u.coins+20, streak:(u.streak||0)+1, lastDaily:todayStr()});
-  res.json({success:true, bonusCash:parseFloat(bonusCash.toFixed(2)), bonusCoins:20, streak:updated.streak, balance:updated.balance});
+  const updated=await updateUser(u.id, {coins:u.coins+20, streak:(u.streak||0)+1, lastDaily:todayStr()});
+  res.json({success:true, bonusCash:0, bonusCoins:20, streak:updated.streak, balance:updated.balance});
 });
+// ===== CONVERT - 1000 Coins = R2.50 / $0.25 =====
 app.post('/api/convert', async function(req,res){
   const u0=req.body; let u=await getUserAsync(u0.user_id, null);
   if((u.coins||0)<1000) return res.json({error:'Need 1000 Coins. You have '+u.coins+'.'});
-  const thousands=Math.floor(u.coins/1000); const cashValue=u.region==='SA'? thousands*USDT_TO_ZAR : thousands*1;
-  const updated=await updateUser(u.id, {balance:parseFloat((u.balance+cashValue).toFixed(2)), coins:u.coins-(thousands*1000), total_earned:parseFloat(((u.total_earned||0)+cashValue).toFixed(2))});
+  const thousands=Math.floor(u.coins/1000);
+  const rate = u.region==='USA' ? 0.25 : 2.50;
+  const cashValue = thousands*rate;
+  const updated=await updateUser(u.id, {balance:parseFloat((u.balance+cashValue).toFixed(2)), coins:u.coins-(thousands*1000)});
   res.json({success:true, converted:parseFloat(cashValue.toFixed(2)), balance:updated.balance});
 });
 app.post('/api/vip', async function(req,res){
   const b=req.body;
   const id=b.userId || b.user_id; const u=await getUserAsync(id, b.name, {device_id:b.device_id});
-  if(b.action==='info') return res.json({level:u.level||1, levelName:getLevel(u).name, vip_level:getVipName(u), points:0, coins:u.coins, balance:u.balance, levels:LEVELS, packages:TOPUP_PACKAGES, buyCoins:BUY_COINS_PACKAGES, buyPoints:[], buyCoinsStars:[], buyPointsStars:[], unlockedLevels:u.unlockedLevels||[1], levelExpiresAt:u.levelExpiresAt||0, expiresInDays:u.levelExpiresAt?Math.max(0,Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0, topupAccount:TOPUP_ACCOUNT, minSA:levelMinRand(u.level||1), minUSA:MIN_WITHDRAW_USA});
+  if(b.action==='info') return res.json({level:u.level||1, levelName:getLevel(u).name, vip_level:getVipName(u), points:0, coins:u.coins, balance:u.balance, levels:LEVELS, packages:TOPUP_PACKAGES, buyCoins:BUY_COINS_PACKAGES, buyPoints:[], buyCoinsStars:[], buyPointsStars:[], unlockedLevels:u.unlockedLevels||[1], levelExpiresAt:u.levelExpiresAt||0, expiresInDays:u.levelExpiresAt?Math.max(0,Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0, topupAccount:TOPUP_ACCOUNT, minSA:50, minUSA:5});
   if(b.action==='levelup'){
     const target=Number(b.targetLevel); const lvl=LEVELS[target];
     if(!lvl) return res.json({msg:'Invalid level'});
@@ -276,7 +271,12 @@ app.post('/api/vip', async function(req,res){
     else return res.json({msg:'Choose Coins. Stars = pay in Telegram with /vip'});
     const newUnlocked=[]; const allUnlock=(u.unlockedLevels||[1]).concat([target, target<20?target+1:target]); allUnlock.forEach(function(x){ if(newUnlocked.indexOf(x)===-1) newUnlocked.push(x); });
     const upd=await updateUser(u.id, {level:target, vip_level:lvl.name.toUpperCase(), vip_until:new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10), levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
-    return res.json({msg:'LEVEL UP! You are now '+lvl.name+'! Expires in 30 days. Next level '+(target+1)+' unlocked! Ads: '+levelAds(target)+'/day • Min R'+levelMinRand(target)+' CASH ONLY', level:upd.level, points:0, coins:upd.coins});
+    return res.json({msg:'LEVEL UP! You are now '+lvl.name+'! Expires in 30 days. Next level '+(target+1)+' unlocked! Ads: 10/day • Min R50 / $5 CASH ONLY', level:upd.level, points:0, coins:upd.coins});
+  }
+  if(b.action==='trial'){
+    if((u.coins||0)<20) return res.json({msg:'Need 20 Coins for Trial. You have '+(u.coins||0)+'.'});
+    await updateUser(u.id, {coins:u.coins-20, level:Math.max(u.level,2), vip_level:'STARTER', vip_until:new Date(Date.now()+24*60*60*1000).toISOString().slice(0,10), levelExpiresAt:Date.now()+24*60*60*1000});
+    return res.json({msg:'VIP Trial 1 Day Activated! STARTER for 24h.'});
   }
   if(b.action==='topup_request'){
     const pkg=ALL_BUY_PACKAGES.find(function(p){ return p.id===b.packageId; }); if(!pkg) return res.json({msg:'Package not found'});
@@ -303,7 +303,7 @@ app.post('/api/vip-stars-invoice', async function(req,res){
     if(!lvl) return res.json({error:'Invalid level'});
     const stars = Math.floor(Number(lvl.starsCost||250));
     const payload = 'vip_'+lvl.name+'_'+u.id+'_'+Date.now();
-    const bodyToSend = { chat_id: parseInt(u.id) || u.user_id, title: 'Shaya Watch '+lvl.name, description: lvl.name+' - 30 Days - '+perAdLabelFor(u)+'/2 ads - '+lvl.adLimit+'/day - '+minLabelFor(u)+' Min CASH ONLY', payload: payload, provider_token:'', currency:'XTR', prices:[{label:lvl.name+' - 30 Days', amount:stars}], start_parameter:'vip_'+lvl.name };
+    const bodyToSend = { chat_id: parseInt(u.id) || u.user_id, title: 'Shaya Watch '+lvl.name, description: lvl.name+' - 30 Days - +5 Coins / 2 ads - 10/day - '+minLabelFor(u)+' Min CASH ONLY', payload: payload, provider_token:'', currency:'XTR', prices:[{label:lvl.name+' - 30 Days', amount:stars}], start_parameter:'vip_'+lvl.name };
     if(!parseInt(u.id)) return res.json({error:'Stars only in Telegram. Open @ShayaWatchAllBot, type /vip, then pay with Stars.'});
     const tgRes = await fetch('https://api.telegram.org/bot'+BOT_TOKEN+'/sendInvoice', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(bodyToSend)});
     const tgData = await tgRes.json();
@@ -317,6 +317,7 @@ app.post('/api/request-vip', async function(req,res){
   const reqObj={id:vipRequests.length+1, user_id:parseInt(u.id)||u.id, username:u.username, first_name:u.first_name, plan:b.plan, method:b.method||'Stars', proof:b.proof||'', status:'pending', created_at:new Date().toISOString()};
   vipRequests.push(reqObj); saveDb(); res.json({success:true, plan:b.plan});
 });
+// ===== WITHDRAW - CASH ONLY - MIN R50 / $5 =====
 app.post('/api/withdraw', async function(req,res){
   const b=req.body;
   const id=b.user_id || b.userId; let u=await getUserAsync(id, b.name);
@@ -333,11 +334,12 @@ app.post('/api/withdraw', async function(req,res){
   const vv = verifyWalletCFW(cleanMethod, walletVal);
   if(!vv.valid) return res.json({error:vv.error});
   const lvl=getLevel(u);
-  const C = curFor(u); const minLabel = minLabelFor(u);
+  const minLabel = minLabelFor(u);
+  const needAmount = u.region==='USA' ? 5 : 50;
+  // MUST have R50 / $5 Cash Balance - Convert Coins first
+  if((u.balance||0) < needAmount) return res.json({error:'Need '+minLabel+' Cash Balance. You have '+u.currency+(u.balance||0).toFixed(2)+' Cash + '+u.coins+' Coins. Convert Coins to Cash first! Min is '+minLabel+' - 20,000 Coins!'});
   const isCapitec = cleanMethod==='Capitec / Bank' || cleanMethod==='capitec' || cleanMethod.indexOf('Capitec')>=0;
   if(isCapitec){
-    const needAmount = u.region==='SA' ? levelMinRand(u.level||1) : MIN_WITHDRAW_USA;
-    if((u.balance||0) < needAmount) return res.json({error:'Need '+minLabel+' Cash Balance. Balance: '+u.currency+(u.balance||0).toFixed(2)+'. Convert Coins to Cash first. Min is '+minLabel+' - Level '+u.level+'!'});
     await updateUser(u.id, {balance: parseFloat((u.balance-needAmount).toFixed(2)), pendingWithdraw:{method:'Capitec', detail: walletVal, amountLabel: minLabel, amountCash:needAmount, need:0, date: new Date().toISOString()}});
     const wh2 = {id:withdrawals.length+1, user_id:parseInt(u.id)||u.id, userKey:String(u.id), username:u.username, first_name:u.first_name, method:'Capitec / Bank', wallet:walletVal, detail:walletVal, amountCash:needAmount, amountLabel:minLabel, coinsUsed:0, need:0, region:u.region, vip_level:getVipName(u), status:'pending', created_at:new Date().toISOString()};
     withdrawals.push(wh2); saveDb();
@@ -346,8 +348,6 @@ app.post('/api/withdraw', async function(req,res){
     }
     return res.json({success:true, msg:'Withdraw request sent! '+minLabel+' via Capitec to '+walletVal+'.'});
   }
-  const minCash = u.region==='SA' ? levelMinRand(u.level||1) : MIN_WITHDRAW_USA;
-  if(u.balance<minCash) return res.json({error:'Min withdraw is '+minLabel+' CASH ONLY. You have '+u.currency+u.balance.toFixed(2)+'.'});
   const usdtAmount=u.region==='SA'?(u.balance/USDT_TO_ZAR):u.balance;
   const zarAmount=u.region==='SA'?u.balance:u.balance*USDT_TO_ZAR;
   const w={id:withdrawals.length+1, user_id:parseInt(u.id)||u.id, userKey:String(u.id), username:u.username, first_name:u.first_name, method:cleanMethod, wallet:walletVal, detail:walletVal, amountCash:parseFloat(u.balance.toFixed(2)), amountLabel:u.currency+u.balance.toFixed(2)+' = $'+usdtAmount.toFixed(2)+' USDT', usdtAmount:parseFloat(usdtAmount.toFixed(2)), zarAmount:parseFloat(zarAmount.toFixed(2)), region:u.region, vip_level:getVipName(u), status:'pending', created_at:new Date().toISOString()};
@@ -371,8 +371,7 @@ app.get('/api/tasks', async function(req,res){
     let canClaim = false; let progress = '';
     if(t.type==='invite_3'){ canClaim = !done && referrals>=3; progress = referrals+'/3 friends'; }
     else { canClaim = !done; progress = t.desc; }
-    const rewardCash = uRegion==='SA' ? parseFloat((t.reward_cash*USDT_TO_ZAR).toFixed(2)) : t.reward_cash;
-    return { id:t.id, title:t.title, link:t.link, reward_cash:rewardCash, reward_coins:t.reward_coins, type:t.type, desc:t.desc, done:done, canClaim:canClaim, progress:progress, referrals:referrals };
+    return { id:t.id, title:t.title, link:t.link, reward_cash:0, reward_coins:t.reward_coins, type:t.type, desc:t.desc, done:done, canClaim:canClaim, progress:progress, referrals:referrals };
   });
   res.json(out);
 });
@@ -386,15 +385,15 @@ app.post('/api/complete-task', async function(req,res){
   const completed = u.completedTasks || u.tasksDone || [];
   if(completed.indexOf(tid)!==-1 || completed.indexOf(String(tid))!==-1) return res.json({error:'Already claimed this task!'});
   if(task.type==='invite_3' && (u.referrals||0)<3) return res.json({error:'Need 3 friends. You have '+(u.referrals||0)+'/3.'});
-  const cashValue = u.region==='SA' ? task.reward_cash * USDT_TO_ZAR : task.reward_cash;
-  const updated = await updateUser(u.id, { balance: parseFloat((u.balance + cashValue).toFixed(2)), coins: (u.coins||0) + task.reward_coins, total_earned: parseFloat(((u.total_earned||0)+cashValue).toFixed(2)), completedTasks: completed.concat([tid]), tasksDone: (u.tasksDone||[]).concat([tid]), });
-  res.json({success:true, msg:'Task Done! +'+u.currency+cashValue.toFixed(2)+' + '+task.reward_coins+' Coins!', balance: updated.balance, coins: updated.coins});
+  const updated = await updateUser(u.id, { coins: (u.coins||0) + task.reward_coins, completedTasks: completed.concat([tid]), tasksDone: (u.tasksDone||[]).concat([tid]), });
+  res.json({success:true, msg:'Task Done! +'+task.reward_coins+' Coins!', balance: updated.balance, coins: updated.coins});
 });
 app.post('/api/task-click', async function(req,res){ res.json({success:true, msg:'Click tracked. Now Claim!'}); });
 app.get('/api/leaderboard', async function(req,res){
-  const all=Array.from(users.values()).sort(function(a,b){ return (b.balance+(b.coins/1000)*(b.region==='SA'?USDT_TO_ZAR:1))-(a.balance+(a.coins/1000)*(a.region==='SA'?USDT_TO_ZAR:1)); }).slice(0,20).map(function(u){ return {user_id:u.user_id||u.id, username:u.username, first_name:u.first_name, region:u.region, vip_level:getVipName(u), balance:u.balance, coins:u.coins}; });
+  const all=Array.from(users.values()).sort(function(a,b){ return (b.balance+(b.coins*0.0025))-(a.balance+(a.coins*0.0025)); }).slice(0,20).map(function(u){ return {user_id:u.user_id||u.id, username:u.username, first_name:u.first_name, region:u.region, vip_level:getVipName(u), balance:u.balance, coins:u.coins}; });
   res.json(all);
 });
+// ===== OFFERWALL - 50% TO USER IN COINS, 50% YOU KEEP = PROFIT =====
 app.post('/api/offerwall-credit', async function(req,res){
   const b=req.body; let u=await getUserAsync(b.user_id, null);
   const raw=Math.floor(parseFloat(b.amount)||0); if(raw<=0) return res.json({error:'Invalid amount'});
@@ -403,7 +402,7 @@ app.post('/api/offerwall-credit', async function(req,res){
     if(exists) return res.json({success:true, duplicate:true, coinsAdded:0});
   }
   const coinsToAdd=Math.floor(raw*0.5);
-  const updated=await updateUser(u.id, {coins:(u.coins||0)+coinsToAdd, total_earned:(u.total_earned||0)+(coinsToAdd/1000)});
+  const updated=await updateUser(u.id, {coins:(u.coins||0)+coinsToAdd});
   offerwallRewards.push({user_id:u.id, amount:coinsToAdd, raw:raw, rewardId:b.rewardId||'', hash:b.hash||'', source:b.source||'giga-offerwall-9114', created_at:new Date().toISOString()}); saveDb();
   res.json({success:true, coinsAdded:coinsToAdd, user:formatUserForFrontend(updated)});
 });
@@ -418,9 +417,9 @@ app.get('/api/videos/search', async function(req,res){ res.json(await fetchYouTu
 app.get('/api/admin/pending', function(req,res){ res.json({withdrawals:withdrawals.filter(function(w){ return w.status==='pending'; }), vipRequests:vipRequests.filter(function(v){ return v.status==='pending'; })}); });
 const GROUP_CHAT_ID = process.env.GROUP_CHAT_ID || '-1003867683507';
 const DAILY_POSTS = [
-  "🔥 GOOD MORNING SHAYA FAMILY!\n\n📺 Watch Ads = Cash + Coins — 2 Ads = 1 Reward\n🧠 Quiz = +Coins (after 10 ads)\n🏦 Topup Capitec 1893275807 = Buy Coins (Cash/VIP)\n👑 VIP: SA R0.05 / 2 ads + 5 Coins • USA $0.005 / 2 ads + 5 Coins • Ads = 20 x Level • Min Drops -1000 Per Level\n💸 Withdraw: CASH BALANCE ONLY • Convert Coins to Cash first\n\n👉 Open @ShayaWatchAllBot → OPEN SHAYA WATCH BOT",
-  "💰 WHO HAS WITHDRAWN TODAY?\n\nShow proof in group! Topup R29 today → Get 500 Coins ONLY\n\nCapitec: 1893275807\nRef: Your Name\n\nInvite 3 friends = +50 Coins + Cash (after friend watches 10 ads)!\n👉 @ShayaWatchAllBot",
-  "🏆 LEADERBOARD UPDATE!\n\nTop earners today get featured!\nWatch Ads (Level 1 = 20/day, Level 20 = 400/day) = Max earnings!\nNot VIP yet? Buy with Coins / Stars in app! VIP = Coins / Stars ONLY\n\n👉 Open @ShayaWatchAllBot",
+  "🔥 GOOD MORNING SHAYA FAMILY!\n\n📺 Watch 2 Ads = +5 Coins\n🧠 Quiz = +2 Coins (after 10 ads)\n🏦 Topup Capitec 1893275807 = Buy Coins\n👑 VIP: +5 Coins / 2 ads • 10/day • Min 20,000 Coins = R50 / $5\n💸 Withdraw: CASH ONLY • Convert Coins to Cash first • 1000 Coins = R2.50 / $0.25\n\n👉 Open @ShayaWatchAllBot → OPEN SHAYA WATCH BOT",
+  "💰 WHO HAS WITHDRAWN TODAY?\n\nShow proof in group! Topup R29 today → Get 500 Coins ONLY\n\nCapitec: 1893275807\nRef: Your Name\n\nInvite 3 friends = +50 Coins (after friend watches 10 ads)!\n👉 @ShayaWatchAllBot",
+  "🏆 LEADERBOARD UPDATE!\n\nTop earners today get featured!\nWatch Ads 10/day = Max Coins!\nNot VIP yet? Buy with Coins / Stars in app! VIP = Coins / Stars ONLY\n\n👉 Open @ShayaWatchAllBot",
   "⏰ EVENING REMINDER!\n\nDon't waste your ads today!\nClaim Daily Bonus + Quiz before midnight!\nTopup before you sleep — Admin approves in morning!\n\nCapitec: 1893275807\n👉 @ShayaWatchAllBot",
 ];
 let dailyPostIndex = 0;
@@ -442,10 +441,8 @@ if(bot){
     else if(payload && (/^\d+$/.test(payload) || payload.indexOf('web_')===0)) referred_by=payload;
     let u=await getUser(user_id); if(!u) u=await createUser(user_id, {username:ctx.from.username||'', first_name:ctx.from.first_name||'', referred_by:referred_by?String(referred_by):null});
     const rate=await refreshRate();
-    const perAdTxt = u.region==='USA' ? '$0.005 / 2 ads + 5 Coins' : 'R0.05 / 2 ads + 5 Coins';
-    const minTxt = u.region==='USA' ? '$20 Min CASH' : 'R'+levelMinRand(u.level||1)+' Min CASH (Level '+(u.level||1)+')';
     const rateTxt = u.region==='USA' ? '1 USDT = $1.00' : '1 USDT = R'+rate.toFixed(2);
-    await ctx.replyWithMarkdown('Welcome to *SHAYA WATCH BOT* '+u.first_name+'!\n\nEARN\nWatch 2 Ads = '+perAdTxt+'\nQuiz = +Coins (Unlock after 10 ads)\nTopup Capitec '+TOPUP_ACCOUNT+' = Buy Coins (Cash or VIP)\nOfferwall (Giga 9114) = Coins (50%)\nInvite = +50 Coins (after friend watches 10 ads)\nTasks = Cash + Coins\n\nCoins = Convert to Cash OR Buy VIP\nVIP = Coins / Stars ONLY\n\nVIP - 20 Levels, 30 Days\nFREE (Level 1): '+perAdTxt+' - 20/day - R350 Min CASH\nKING (Level 20): '+perAdTxt+' - 400/day - R33 Min CASH\nYour Level: '+levelAds(u.level||1)+'/day - '+minTxt+'\nAds = 20 x Level • Min Drops -1000 Per Level\n\nWithdraw: CASH BALANCE ONLY - Convert Coins to Cash first\n'+rateTxt+' LIVE\n\nTap below', {reply_markup:{inline_keyboard:[[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}],[{text:'Join Shaya Earn Network', url:GROUP_URL}]]}});
+    await ctx.replyWithMarkdown('Welcome to *SHAYA WATCH BOT* '+u.first_name+'!\n\nEARN COINS\nWatch 2 Ads = +5 Coins\nQuiz = +2 Coins (Unlock after 10 ads)\nTopup Capitec '+TOPUP_ACCOUNT+' = Buy Coins\nOfferwall (Giga 9114) = Coins (50%)\nInvite = +50 Coins (after friend watches 10 ads)\nTasks = Coins\n\nCoins = Convert to Cash OR Buy VIP\nVIP = Coins / Stars ONLY\n\nConvert: 1000 Coins = R2.50 / $0.25\nWithdraw: Min 20,000 Coins = R50 / $5 CASH ONLY\n'+rateTxt+' LIVE\n\nTap below', {reply_markup:{inline_keyboard:[[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}],[{text:'Join Shaya Earn Network', url:GROUP_URL}]]}});
   });
   bot.command('getgroupid', async function(ctx){
     const chatId = ctx.chat && ctx.chat.id;
@@ -457,23 +454,23 @@ if(bot){
     await sendDailyPost();
     await ctx.reply('Posted to group! Group ID: '+(GROUP_CHAT_ID || 'NOT SET - Add GROUP_CHAT_ID in Render'));
   });
-  bot.command('balance', async function(ctx){ let u=await getUser(ctx.from.id); if(!u) return ctx.reply('Send /start first'); const f=formatUserForFrontend(u); ctx.reply('Balance: '+f.currency+f.balance.toFixed(2)+' = $'+f.usdtBalance+' USDT\nCoins: '+f.coins+' (Convert to Cash or VIP)\nAds Today: '+f.dailyAds+'/'+f.dailyLimit+' (Level '+(u.level||1)+')\nVIP: '+f.vip_level+' ('+u.level+'/20)\nMin: '+(u.region==='SA'?'R'+levelMinRand(u.level||1)+' CASH ONLY':'$20 CASH ONLY')+' | Withdraw = CASH ONLY | Per ad: '+perAdLabelFor(u)+' / 2 ads + 5 Coins'); });
+  bot.command('balance', async function(ctx){ let u=await getUser(ctx.from.id); if(!u) return ctx.reply('Send /start first'); const f=formatUserForFrontend(u); ctx.reply('Coins: '+f.coins+'\nCash Balance: '+f.currency+f.balance.toFixed(2)+'\nAds Today: '+f.dailyAds+'/'+f.dailyLimit+' (Level '+(u.level||1)+')\nVIP: '+f.vip_level+' ('+u.level+'/20)\nMin: R50 / $5 CASH ONLY (20,000 Coins) | Convert: 1000 Coins = R2.50 / $0.25 | Per ad: +5 Coins / 2 ads'); });
   bot.command('tasks', async function(ctx){
     let u=await getUserAsync(ctx.from.id, ctx.from.first_name);
-    const completed = u.completedTasks||[]; let txt = 'TASKS\n\n';
-    tasksList.forEach(function(t){ const done = completed.indexOf(t.id)!==-1; const rc = u.region==='SA' ? (t.reward_cash*USDT_TO_ZAR).toFixed(2) : t.reward_cash.toFixed(2); txt += (done?'Done ':'')+t.title+' - +'+u.currency+rc+' + '+t.reward_coins+' Coins '+(done?'(Done)':'')+'\n'; if(t.id===2) txt += '   Progress: '+(u.referrals||0)+'/3 friends\n'; });
+    const completed = u.completedTasks||[]; let txt = 'TASKS - COINS ONLY\n\n';
+    tasksList.forEach(function(t){ const done = completed.indexOf(t.id)!==-1; txt += (done?'Done ':'')+t.title+' - +'+t.reward_coins+' Coins '+(done?'(Done)':'')+'\n'; if(t.id===2) txt += '   Progress: '+(u.referrals||0)+'/3 friends\n'; });
     txt += '\nOpen App to Claim!';
     await ctx.reply(txt, {reply_markup:{inline_keyboard:[[{text:'OPEN APP - CLAIM TASKS', web_app:{url:WEBAPP_URL}}]]}});
   });
   bot.command('vip', async function(ctx){
     let u=await getUserAsync(ctx.from.id, ctx.from.first_name);
     const next=Math.min(20,(u.level||1)+1); const lvl=LEVELS[next];
-    await ctx.reply('Your Level: '+getVipName(u)+' ('+u.level+'/20)\nCoins: '+u.coins+'\nAds: '+levelAds(u.level||1)+'/day • Min: R'+levelMinRand(u.level||1)+' CASH ONLY\nNext: Level '+next+' '+lvl.name+'\nCost: '+lvl.coinsCost+' Coins OR '+lvl.starsCost+' Stars\nNext Ads: '+levelAds(next)+'/day • Min R'+levelMinRand(next)+' CASH', {reply_markup:{inline_keyboard:[[{text:'Buy '+lvl.name+' - '+lvl.starsCost+' Stars', callback_data:'buy_stars_'+next}],[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}]]}});
+    await ctx.reply('Your Level: '+getVipName(u)+' ('+u.level+'/20)\nCoins: '+u.coins+'\nAds: 10/day • Min: R50 / $5 CASH ONLY\nNext: Level '+next+' '+lvl.name+'\nCost: '+lvl.coinsCost+' Coins OR '+lvl.starsCost+' Stars\nNext Ads: 10/day • Min R50 / $5 CASH', {reply_markup:{inline_keyboard:[[{text:'Buy '+lvl.name+' - '+lvl.starsCost+' Stars', callback_data:'buy_stars_'+next}],[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}]]}});
   });
   bot.command('vipall', async function(ctx){
     let u=await getUserAsync(ctx.from.id, ctx.from.first_name);
-    let txt='ALL 20 VIP\nYour Unlocked: '+(u.unlockedLevels||[1]).join(', ')+'\nPer ad (all levels): '+perAdLabelFor(u)+' / 2 ads + 5 Coins\n\n';
-    for(let i=1;i<=20;i++){ txt+=i+'. '+LEVELS[i].name+' - '+LEVELS[i].coinsCost+' Coins / '+LEVELS[i].starsCost+' Stars - '+perAdLabelFor(u)+'/2 ads + 5 Coins - '+LEVELS[i].adLimit+'/day - Min R'+levelMinRand(i)+' CASH\n'; }
+    let txt='ALL 20 VIP\nYour Unlocked: '+(u.unlockedLevels||[1]).join(', ')+'\nPer ad (all levels): +5 Coins / 2 ads\n\n';
+    for(let i=1;i<=20;i++){ txt+=i+'. '+LEVELS[i].name+' - '+LEVELS[i].coinsCost+' Coins / '+LEVELS[i].starsCost+' Stars - +5 Coins / 2 ads - 10/day - Min R50 / $5 CASH\n'; }
     await ctx.reply(txt);
   });
   bot.command('approve', async function(ctx){
@@ -484,7 +481,7 @@ if(bot){
     let target=await getUser(targetId); if(!target){ for(let kv of users){ if(String(kv[1].user_id)===String(targetId)||String(kv[1].id)===String(targetId)){ target=kv[1]; break; } } }
     const pkg=ALL_BUY_PACKAGES.find(function(p){ return p.id===pkgId; }); if(!target||!pkg) return ctx.reply('User or package not found\nTried ID: '+targetId+'\nTried Package: '+pkgId);
     const giveCoins = (target.pendingTopup && target.pendingTopup.coins) || pkg.coins || 0;
-    await updateUser(target.id, {coins:target.coins+giveCoins, total_earned:target.total_earned+giveCoins, pendingTopup:null});
+    await updateUser(target.id, {coins:target.coins+giveCoins, pendingTopup:null});
     ctx.reply('Approved! '+giveText(giveCoins)+' to '+target.name+' (ID: '+target.id+')');
     try{ const chatId=parseInt(target.id)||target.user_id; if(chatId) await ctx.telegram.sendMessage(chatId, 'TOPUP APPROVED! '+giveText(giveCoins)+'!'); }catch(e){ console.log('Web user - approved in DB, no Telegram DM'); }
   });
@@ -508,7 +505,7 @@ if(bot){
         const pkgInfo=u.pendingTopup; if(!pkgInfo) continue;
         const pkg=ALL_BUY_PACKAGES.find(function(p){ return p.id===pkgInfo.packageId; }); if(!pkg){ failed.push(u.name+' ('+u.id+') - package '+pkgInfo.packageId+' not found'); continue; }
         const giveCoins = pkgInfo.coins || pkg.coins || 0;
-        await updateUser(u.id, {coins:(u.coins||0)+giveCoins, total_earned:(u.total_earned||0)+giveCoins, pendingTopup:null});
+        await updateUser(u.id, {coins:(u.coins||0)+giveCoins, pendingTopup:null});
         report+='OK '+u.name+' (@'+u.username+') ID:'+u.id+' - '+giveText(giveCoins)+' (R'+pkg.price+')\n'; approved++;
         try{ const chatId=parseInt(u.id)||u.user_id; if(chatId) await ctx.telegram.sendMessage(chatId, 'TOPUP APPROVED! '+giveText(giveCoins)+'!'); }catch(e){}
       }catch(e){ failed.push(u.name+' ('+u.id+') - '+e.message); }
@@ -531,8 +528,8 @@ if(bot){
     const lvl=LEVELS[levelNum]; const until=new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10);
     const newUnlocked=[]; const allU=(u.unlockedLevels||[1]).concat([levelNum, levelNum<20?levelNum+1:levelNum]); allU.forEach(function(x){ if(newUnlocked.indexOf(x)===-1) newUnlocked.push(x); });
     await updateUser(u.id, {level:levelNum, vip_level:lvl.name.toUpperCase(), vip_until:until, levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
-    ctx.reply('Approved '+lvl.name+' for '+u.name+' ('+targetId+') until '+until+' - Ads '+levelAds(levelNum)+'/day - Min R'+levelMinRand(levelNum)+' CASH');
-    try{ await ctx.telegram.sendMessage(parseInt(u.id)||u.id, 'Your '+lvl.name+' is ACTIVE until '+until+'! Ads '+levelAds(levelNum)+'/day - Min R'+levelMinRand(levelNum)+' CASH'); }catch(e){}
+    ctx.reply('Approved '+lvl.name+' for '+u.name+' ('+targetId+') until '+until+' - Ads 10/day - Min R50 / $5 CASH');
+    try{ await ctx.telegram.sendMessage(parseInt(u.id)||u.id, 'Your '+lvl.name+' is ACTIVE until '+until+'! Ads 10/day - Min R50 / $5 CASH'); }catch(e){}
   });
   bot.command('paywithdraw', async function(ctx){
     if(ctx.from.id!==ADMIN_ID) return ctx.reply('Admin only');
@@ -547,7 +544,7 @@ if(bot){
       for(let m of members){
         if(m.is_bot) continue;
         const name = m.first_name || 'friend';
-        await ctx.reply('Welcome '+name+' to Shaya Earn Network!\n\nWatch 2 Ads = Cash + Coins — SA R0.05 / USA $0.005 per 2 ads + 5 Coins\nTopup Capitec 1893275807 = Buy Coins (Cash/VIP)\nWithdraw: CASH BALANCE ONLY - Convert Coins to Cash first\n\nOpen @ShayaWatchAllBot - OPEN SHAYA WATCH BOT\n\nIntroduce yourself - Where are you from?');
+        await ctx.reply('Welcome '+name+' to Shaya Earn Network!\n\nWatch 2 Ads = +5 Coins\nTopup Capitec 1893275807 = Buy Coins\nWithdraw: CASH ONLY - Convert Coins to Cash first - Min 20,000 Coins = R50 / $5\n\nOpen @ShayaWatchAllBot - OPEN SHAYA WATCH BOT\n\nIntroduce yourself - Where are you from?');
       }
     }catch(e){ console.log('Welcome failed', e.message); }
   });
@@ -567,7 +564,7 @@ if(bot){
     let u=await getUser(user_id); if(!u) u=await createUser(user_id, {username:ctx.from.username||'', first_name:ctx.from.first_name||''});
     const newUnlocked=[]; const allU2=(u.unlockedLevels||[1]).concat([target, target<20?target+1:target]); allU2.forEach(function(x){ if(newUnlocked.indexOf(x)===-1) newUnlocked.push(x); });
     await updateUser(u.id, {level:target, vip_level:lvl.name.toUpperCase(), vip_until:until, levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
-    await ctx.reply('VIP ACTIVATED!\n\nPlan: '+lvl.name+' (Level '+target+'/20)\nPaid: '+starsPaid+' Stars\nUntil: '+until+'\nAds: '+levelAds(target)+'/day • Min R'+levelMinRand(target)+' CASH', {reply_markup:{inline_keyboard:[[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}]]}});
+    await ctx.reply('VIP ACTIVATED!\n\nPlan: '+lvl.name+' (Level '+target+'/20)\nPaid: '+starsPaid+' Stars\nUntil: '+until+'\nAds: 10/day • Min R50 / $5 CASH', {reply_markup:{inline_keyboard:[[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}]]}});
     if(ADMIN_ID){ try{ await ctx.telegram.sendMessage(ADMIN_ID, 'STARS RECEIVED!\nUser: '+ctx.from.first_name+' (@'+ctx.from.username+') ID: '+user_id+'\nPlan: '+lvl.name+'\nStars: '+starsPaid); }catch(e){} }
   });
   bot.on('callback_query', async function(ctx){
@@ -582,7 +579,7 @@ if(bot){
       const target=await getUser(userId); const pkg=ALL_BUY_PACKAGES.find(function(p){ return p.id===packageId; });
       if(!target||!pkg){ try{ await ctx.answerCbQuery('User or package not found: '+userId+' / '+packageId); }catch(e){} return; }
       const giveCoins = (target.pendingTopup && target.pendingTopup.coins) || pkg.coins || 0;
-      await updateUser(target.id, {coins:(target.coins||0)+giveCoins, total_earned:(target.total_earned||0)+giveCoins, pendingTopup:null});
+      await updateUser(target.id, {coins:(target.coins||0)+giveCoins, pendingTopup:null});
       try{ await ctx.answerCbQuery('Approved!'); }catch(e){}
       try{ await ctx.editMessageText('APPROVED - TOPUP\n\n'+target.name+' ID:'+target.id+'\n'+pkg.label+'\n'+giveText(giveCoins)+'\n\nPaid via Capitec '+TOPUP_ACCOUNT); }catch(e){}
       try{ const chatId=parseInt(target.id)||target.user_id; if(chatId) await ctx.telegram.sendMessage(chatId, 'TOPUP APPROVED!\n\n'+giveText(giveCoins)+'!'); }catch(e){ console.log('Web user - approved in DB only'); }
@@ -625,11 +622,11 @@ if(bot){
     if(data.indexOf('buy_stars_')===0){
       const target=parseInt(data.split('_')[2]); const lvl=LEVELS[target];
       try{ await ctx.answerCbQuery(); }catch(e){}
-      try{ const _u = await getUser(ctx.from.id); const _label = _u ? perAdLabelFor(_u)+' / 2 ads' : 'R0.05 / 2 ads'; await ctx.telegram.sendInvoice(ctx.from.id, 'Shaya Watch '+lvl.name, lvl.name+' - 30 Days - '+_label+' - '+lvl.adLimit+'/day - Min R'+levelMinRand(target)+' CASH / $20', 'vip_'+lvl.name+'_'+ctx.from.id+'_'+Date.now(), '', 'XTR', [{label:lvl.name+' - 30 Days', amount:lvl.starsCost}]); }catch(e){ await ctx.reply('Stars failed: '+e.message); }
+      try{ const _u = await getUser(ctx.from.id); await ctx.telegram.sendInvoice(ctx.from.id, 'Shaya Watch '+lvl.name, lvl.name+' - 30 Days - +5 Coins / 2 ads - 10/day - Min R50 / $5 CASH', 'vip_'+lvl.name+'_'+ctx.from.id+'_'+Date.now(), '', 'XTR', [{label:lvl.name+' - 30 Days', amount:lvl.starsCost}]); }catch(e){ await ctx.reply('Stars failed: '+e.message); }
       return;
     }
   });
-  bot.launch().then(function(){ console.log('Bot launched @ShayaWatchAllBot - v3 db.json'); }).catch(function(e){ console.log('Bot launch failed', e.message); });
+  bot.launch().then(function(){ console.log('Bot launched @ShayaWatchAllBot - v4 profitable'); }).catch(function(e){ console.log('Bot launch failed', e.message); });
   process.once('SIGINT', function(){ bot.stop('SIGINT'); }); process.once('SIGTERM', function(){ bot.stop('SIGTERM'); });
 } else console.log('BOT_TOKEN not set - bot disabled, API still works');
-app.listen(PORT, function(){ console.log('Shaya Watch Bot v3 running on '+PORT); console.log('WebApp: '+WEBAPP_URL); });
+app.listen(PORT, function(){ console.log('Shaya Watch Bot v4 running on '+PORT); console.log('WebApp: '+WEBAPP_URL); });
