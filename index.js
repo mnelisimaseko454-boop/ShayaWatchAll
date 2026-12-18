@@ -1,7 +1,7 @@
-// ===== SHAYA WATCH BOT - FULL - v5 - PROFITABLE COINS-ONLY - NO SUPABASE =====
+// ===== SHAYA WATCH BOT - FULL - v6 - PROFITABLE COINS-ONLY - NO SUPABASE =====
 // Bot: @ShayaWatchAllBot | Giga 9114 + Offerwall 9114 + OnclickA 472254
 // MODEL LIKE SHAYAEARN / CASHFREEWORLD: Earn Coins ONLY -> Convert Coins to Cash -> Withdraw Cash
-// Watch 2 Ads = +5 Coins | Quiz +2 | Daily +20 | Convert 1000 Coins = R2.50 / $0.25 | Min Withdraw 20,000 Coins = R50 / $5
+// Watch 2 Ads = +5 Coins | Quiz +2 | Daily +20 | Checkin 5-100 | Spin 2-50 | Convert 1000 Coins = R2.50 / $0.25 | Min Withdraw 20,000 Coins = R50 / $5
 // Offerwall: User gets 50% in Coins, You keep 50% cash = PROFIT
 const express = require('express');
 const fs = require('fs');
@@ -109,7 +109,7 @@ async function createUser(id, data){
   data = data || {};
   const key = String(id);
   const region = data.region || 'SA';
-  const u = { id: key, user_id: parseInt(id) || null, username: data.username || '', first_name: data.first_name || data.name || 'friend', name: data.first_name || data.name || 'friend', region: region, currency: region==='USA'?'$':'R', balance:0, coins:0, points:0, level:1, total_ads:0, referrals:0, streak:0, total_earned:0, vip_level:'FREE', vip_until:null, dailyAds:0, dailyDate:todayStr(), lastDaily:null, lastQuiz:0, lastAd:0, adsToday:0, lastAdDay:'', tasksDone:[], completedTasks:[], pendingTopup:null, pendingWithdraw:null, device_id:data.device_id || null, unlockedLevels:[1], levelExpiresAt:0, referred_by: data.referred_by || null, referralPaid:false };
+  const u = { id: key, user_id: parseInt(id) || null, username: data.username || '', first_name: data.first_name || data.name || 'friend', name: data.first_name || data.name || 'friend', region: region, currency: region==='USA'?'$':'R', balance:0, coins:0, points:0, level:1, total_ads:0, referrals:0, streak:0, total_earned:0, vip_level:'FREE', vip_until:null, dailyAds:0, dailyDate:todayStr(), lastDaily:null, lastCheckin:null, lastQuiz:0, lastAd:0, adsToday:0, lastAdDay:'', tasksDone:[], completedTasks:[], staticDone:[], spinUsed:{}, pendingTopup:null, pendingWithdraw:null, device_id:data.device_id || null, unlockedLevels:[1], levelExpiresAt:0, referred_by: data.referred_by || null, referralPaid:false };
   users.set(key, u); db.users[key]=u; saveDb();
   return u;
 }
@@ -167,7 +167,7 @@ function verifyWalletCFW(method, wallet){
 let bot = null;
 if(BOT_TOKEN){ try{ bot = new Telegraf(BOT_TOKEN); console.log('Bot created - Shaya Watch Bot'); }catch(e){ console.log('Bot create failed', e.message); } }
 app.get('/health', function(req,res){ res.json({ok:true, bot:'Shaya Watch Bot', time:new Date().toISOString()}); });
-app.get('/api/version', function(req,res){ res.json({version:'shaya-watch-bot-v5-profitable-coins-only', giga:'9114', onclicka:'472254', minSA:'R50', minUSA:'$5', minCoins:20000, withdraw:'CASH BALANCE ONLY - Convert First', perAd:'+5 Coins per 2 ads', convert:'1000 Coins = R2.50 / $0.25', adMode:'2-in-1', coins:'Cash or VIP', vip:'Coins / Stars ONLY'}); });
+app.get('/api/version', function(req,res){ res.json({version:'shaya-watch-bot-v6-profitable-coins-only', giga:'9114', onclicka:'472254', minSA:'R50', minUSA:'$5', minCoins:20000, withdraw:'CASH BALANCE ONLY - Convert First', perAd:'+5 Coins per 2 ads', convert:'1000 Coins = R2.50 / $0.25', adMode:'2-in-1', coins:'Cash or VIP', vip:'Coins / Stars ONLY'}); });
 app.get('/', function(req,res){ res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.get('/api/rate', async function(req,res){ const r = await refreshRate(); res.json({usdtToZar:r, usdt:1, zar:r, usd:1}); });
 app.get('/api/convert-usdt', async function(req,res){ const usdt=parseFloat(req.query.usdt || 0); const r=await refreshRate(); res.json({usdt:usdt, zar:(usdt*r).toFixed(2), usd:usdt.toFixed(2), rate:r, usdtToZar:r}); });
@@ -175,6 +175,7 @@ app.get('/api/vip-plans', async function(req,res){ const region=req.query.region
 app.get('/api/user/:id', async function(req,res){ const u = await getUserAsync(req.params.id, null); if(!u) return res.json({error:'user not found - send /start in bot first'}); res.json(formatUserForFrontend(u)); });
 app.post('/api/sync', async function(req,res){ const b=req.body; let u = await getUserAsync(b.user_id, null); const patch={}; if(b.balance!==undefined) patch.balance=parseFloat(b.balance); if(b.coins!==undefined) patch.coins=parseInt(b.coins); if(b.total_ads!==undefined) patch.total_ads=parseInt(b.total_ads); if(b.referrals!==undefined) patch.referrals=parseInt(b.referrals); if(b.streak!==undefined) patch.streak=parseInt(b.streak); if(b.region){ patch.region=b.region; patch.currency=b.region==='USA'?'$':'R'; } if(b.vip_level) patch.vip_level=b.vip_level; const updated = await updateUser(u.id, patch); res.json({success:true, user:formatUserForFrontend(updated)}); });
 app.post('/api/set-region', async function(req,res){ const b=req.body; if(b.region!=='SA' && b.region!=='USA') return res.json({error:'Invalid region'}); let u = await getUserAsync(b.user_id, null); if(u.region===b.region) return res.json({success:true, user:formatUserForFrontend(u)}); const rate=await refreshRate(); const oldRegion=u.region, oldBalance=u.balance; let newBalance=oldBalance; if(oldRegion==='SA'&&b.region==='USA') newBalance=oldBalance/rate; else if(oldRegion==='USA'&&b.region==='SA') newBalance=oldBalance*rate; const updated=await updateUser(u.id, {region:b.region, currency:b.region==='USA'?'$':'R', balance:parseFloat(newBalance.toFixed(2))}); res.json({success:true, user:formatUserForFrontend(updated)}); });
+app.post('/api/set-name', async function(req,res){ const b=req.body; let u=await getUserAsync(b.user_id, b.name||null); if(b.name) await updateUser(u.id, {name:b.name, first_name:b.name}); res.json({success:true}); });
 app.post('/api/verify-wallet', async function(req,res){
   const v = verifyWalletCFW(req.body.method||'', req.body.wallet||'');
   if(!v.valid) return res.json(v);
@@ -246,6 +247,44 @@ app.post('/api/daily', async function(req,res){
   const updated=await updateUser(u.id, {coins:u.coins+20, streak:(u.streak||0)+1, lastDaily:todayStr()});
   res.json({success:true, bonusCash:0, bonusCoins:20, streak:updated.streak, balance:updated.balance});
 });
+// ===== v6 - QUIZ / CHECKIN / SPIN / STATIC - SERVER SAVE =====
+app.post('/api/quiz-earn', async function(req,res){
+  const u = await getUserAsync(req.body.user_id, null);
+  const add = Math.min(10, parseInt(req.body.coins||0));
+  if(add<=0) return res.json({success:false, coins:u.coins});
+  const upd = await updateUser(u.id, {coins:u.coins+add});
+  res.json({success:true, coins:upd.coins});
+});
+app.post('/api/checkin', async function(req,res){
+  const u = await getUserAsync(req.body.user_id, null);
+  if(u.lastCheckin===todayStr()) return res.json({success:false, error:'Already claimed today!'});
+  const CHECKIN=[5,10,15,20,30,50,100];
+  const day = Math.min(6, u.streak||0);
+  const reward = CHECKIN[day];
+  const upd = await updateUser(u.id, {coins:u.coins+reward, streak:(u.streak||0)+1, lastCheckin:todayStr()});
+  res.json({success:true, reward:reward, coins:upd.coins});
+});
+app.post('/api/spin', async function(req,res){
+  const u = await getUserAsync(req.body.user_id, null);
+  const today = todayStr();
+  const key = 'spin_'+today;
+  const used = u.spinUsed && u.spinUsed[key] ? u.spinUsed[key] : 0;
+  if(used>=5) return res.json({success:false, error:'No spins left today.'});
+  const prizes=[2,5,10,20,50,2,5,10];
+  const prize = prizes[Math.floor(Math.random()*prizes.length)];
+  const spinUsed = Object.assign({}, u.spinUsed||{}); spinUsed[key]=used+1;
+  const upd = await updateUser(u.id, {coins:u.coins+prize, spinUsed:spinUsed});
+  res.json({success:true, prize:prize, coins:upd.coins});
+});
+app.post('/api/static-task', async function(req,res){
+  const u = await getUserAsync(req.body.user_id, null);
+  const tid = String(req.body.taskId||'');
+  const reward = Math.min(20, parseInt(req.body.reward||5));
+  const done = u.staticDone||[];
+  if(done.indexOf(tid)!==-1) return res.json({success:false, error:'Already claimed.'});
+  const upd = await updateUser(u.id, {coins:u.coins+reward, staticDone:done.concat([tid])});
+  res.json({success:true, reward:reward, coins:upd.coins});
+});
 // ===== CONVERT - 1000 Coins = R2.50 / $0.25 =====
 app.post('/api/convert', async function(req,res){
   const u0=req.body; let u=await getUserAsync(u0.user_id, null);
@@ -284,6 +323,15 @@ app.post('/api/vip', async function(req,res){
       await bot.telegram.sendMessage(ADMIN_ID, 'TOPUP REQUEST - Check Capitec '+TOPUP_ACCOUNT+'\n\nUser: '+u.name+' (@'+u.username+') ID:'+u.id+'\nPackage: '+pkg.label+' - R'+pkg.price+'\nGive: '+giveLine(pkg.coins||0)+'\nProof: '+b.proof+'\nBank: Capitec '+TOPUP_ACCOUNT+'\n\nCheck your bank, then press Approve below.', { reply_markup: { inline_keyboard: [[{ text:'Approve', callback_data:'approve_topup_'+u.id+'_'+b.packageId }],[{ text:'Reject', callback_data:'reject_topup_'+u.id }]] } }).catch(function(){});
     }
     return res.json({msg:'Topup request sent! '+giveLine(pkg.coins||0)+'. Admin will check Capitec '+TOPUP_ACCOUNT+'.'});
+  }
+  if(b.action==='upgrade_request'){
+    const target=Number(b.targetLevel)||2; const lvl=LEVELS[target]||LEVELS[2];
+    const reqObj={id:vipRequests.length+1, user_id:parseInt(u.id)||u.id, username:u.username, first_name:u.first_name, plan:lvl.name+' (Level '+target+')', method:b.payMethod||b.method||'Capitec', proof:b.proof||'', status:'pending', created_at:new Date().toISOString()};
+    vipRequests.push(reqObj); saveDb();
+    if(ADMIN_ID && bot){
+      await bot.telegram.sendMessage(ADMIN_ID, 'VIP UPGRADE REQUEST - MANUAL\n\nUser: '+u.name+' (@'+u.username+') ID:'+u.id+'\nWants: '+lvl.name+' (Level '+target+')\nMethod: '+(b.payMethod||b.method||'Capitec')+'\nProof: '+(b.proof||'')+'\nCoins Cost: '+lvl.coinsCost+' | Stars: '+lvl.starsCost+'\n\nCheck bank, then /approvevip '+u.id+' '+target, {}).catch(function(){});
+    }
+    return res.json({msg:'VIP Upgrade request sent! Admin will check payment and activate '+lvl.name+'.'});
   }
   res.json({msg:'OK'});
 });
@@ -624,7 +672,7 @@ if(bot){
       return;
     }
   });
-  bot.launch().then(function(){ console.log('Bot launched @ShayaWatchAllBot - v5 profitable'); }).catch(function(e){ console.log('Bot launch failed', e.message); });
+  bot.launch().then(function(){ console.log('Bot launched @ShayaWatchAllBot - v6 profitable'); }).catch(function(e){ console.log('Bot launch failed', e.message); });
   process.once('SIGINT', function(){ bot.stop('SIGINT'); }); process.once('SIGTERM', function(){ bot.stop('SIGTERM'); });
 } else console.log('BOT_TOKEN not set - bot disabled, API still works');
-app.listen(PORT, function(){ console.log('Shaya Watch Bot v5 running on '+PORT); console.log('WebApp: '+WEBAPP_URL); });
+app.listen(PORT, function(){ console.log('Shaya Watch Bot v6 running on '+PORT); console.log('WebApp: '+WEBAPP_URL); });
