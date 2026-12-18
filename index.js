@@ -1,10 +1,10 @@
-// ===== SHAYA WATCH BOT - FULL - v2 - FIXED =====
+// ===== SHAYA WATCH BOT - FULL - v3 - NO SUPABASE - db.json like others =====
 // Bot: @ShayaWatchAllBot | Giga 9114 + Offerwall 9114 + OnclickA 472254
 // RULES: Ads R0.05 + 5 Coins, Coins = Cash or VIP. VIP = Coins / Stars ONLY. WITHDRAW = CASH BALANCE ONLY. NO Airtime. NO Data.
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const { Telegraf } = require('telegraf');
-const { createClient } = require('@supabase/supabase-js');
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
@@ -14,13 +14,19 @@ const BOT_TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
 const WEBAPP_URL = process.env.WEBAPP_URL || 'https://shaya-watch-all-9d6z.onrender.com';
 const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY || '';
 const ADMIN_ID = parseInt(process.env.ADMIN_ID || '0');
-const SUPABASE_URL = process.env.SUPABASE_URL || '';
-// v2: Must be SECRET key sb_secret_... in Render, NOT publishable
-const SUPABASE_KEY = process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || '';
 const GROUP_URL = 'https://t.me/ShayaEarnNetwork';
 const TOPUP_ACCOUNT = '1893275807';
-let supabase = null;
-try { if (SUPABASE_URL && SUPABASE_KEY) { supabase = createClient(SUPABASE_URL, SUPABASE_KEY); console.log('Supabase connected'); } } catch(e){ console.log('Supabase failed', e.message); }
+
+// ===== db.json - LIKE CASHFREEWORLD / SHAYAEARN =====
+const DB_FILE = path.join(__dirname, 'db.json');
+let db = { users: {}, withdrawals: [], vipRequests: [], offerwallRewards: [] };
+try{ if(fs.existsSync(DB_FILE)) db = JSON.parse(fs.readFileSync(DB_FILE,'utf8')); }catch(e){}
+if(!db.users) db.users = {};
+if(!db.withdrawals) db.withdrawals = [];
+if(!db.vipRequests) db.vipRequests = [];
+if(!db.offerwallRewards) db.offerwallRewards = [];
+function saveDb(){ try{ fs.writeFileSync(DB_FILE, JSON.stringify(db)); }catch(e){ console.log('saveDb failed', e.message); } }
+
 let USDT_TO_ZAR = 16.59;
 let lastRateFetch = 0;
 async function refreshRate(){
@@ -84,47 +90,29 @@ const tasksList = [
   { id: 2, title: 'Invite 3 Friends', link: 'https://t.me/ShayaWatchAllBot', reward_cash: 0.10, reward_coins: 50, type: 'invite_3', desc: 'Invite 3 friends with your link' },
   { id: 3, title: 'Share Shaya Watch on WhatsApp', link: 'https://t.me/ShayaWatchAllBot', reward_cash: 0.05, reward_coins: 10, type: 'share_whatsapp', desc: 'Share to WhatsApp, then Claim' },
 ];
-const users = new Map();
-const withdrawals = [];
-const vipRequests = [];
-const offerwallRewards = [];
+// In-memory mirrors of db.json - synced on every write
+const users = new Map(Object.entries(db.users || {}));
+const withdrawals = db.withdrawals;
+const vipRequests = db.vipRequests;
+const offerwallRewards = db.offerwallRewards;
 function parseTopupCallback(data, prefix){
   const rest = data.replace(prefix, '');
   const lastUnd = rest.lastIndexOf('_');
   if(lastUnd === -1) return { userId: rest, packageId: '' };
   return { userId: rest.slice(0, lastUnd), packageId: rest.slice(lastUnd+1) };
 }
-async function sbGetUser(id){
-  if(!supabase) return null;
-  try{
-    let res1 = await supabase.from('users').select('*').eq('id', String(id)).single();
-    if(res1.data) return res1.data;
-    const n = parseInt(id); if(!isNaN(n)){ const r2 = await supabase.from('users').select('*').eq('user_id', n).single(); return r2.data || null; }
-    return null;
-  }catch(e){ return null; }
-}
-async function sbUpsertUser(u){
-  if(!supabase) return;
-  try{ await supabase.from('users').upsert({ id: String(u.id), user_id: parseInt(u.id) || null, username: u.username || '', first_name: u.first_name || u.name || '', name: u.name || u.first_name || '', region: u.region, currency: u.currency, balance: u.balance, coins: u.coins, points: 0, level: u.level || 1, total_ads: u.total_ads || 0, referrals: u.referrals || 0, streak: u.streak || 0, total_earned: u.total_earned || 0, vip_level: getVipName(u), vip_until: u.vip_until || null, daily_ads: u.dailyAds || 0, daily_date: u.dailyDate || '', last_daily: u.lastDaily || null, last_quiz: u.lastQuiz || 0, last_ad: u.lastAd || 0, ads_today: u.adsToday || 0, last_ad_day: u.lastAdDay || '', tasks_done: u.tasksDone || [], completed_tasks: u.completedTasks || [], pending_topup: u.pendingTopup || null, pending_withdraw: u.pendingWithdraw || null, device_id: u.device_id || null, unlocked_levels: u.unlockedLevels || [1], level_expires_at: u.levelExpiresAt || 0, referred_by: u.referred_by || null }, { onConflict: 'id' }); }catch(e){ console.log('sb upsert failed', e.message); }
-}
-async function sbInsert(table, row){ if(!supabase) return; try{ await supabase.from(table).insert(row); }catch(e){} }
 async function getUser(id){
   const key = String(id);
   if(users.has(key)) return users.get(key);
-  const sb = await sbGetUser(key);
-  if(sb){
-    const u = { id: key, user_id: sb.user_id || parseInt(key) || null, username: sb.username || '', first_name: sb.first_name || sb.name || 'friend', name: sb.first_name || sb.name || 'friend', region: sb.region || 'SA', currency: sb.region==='USA'?'$':'R', balance: parseFloat(sb.balance || 0), coins: parseInt(sb.coins || 0), points: 0, level: parseInt(sb.level || 1), total_ads: parseInt(sb.total_ads || 0), referrals: parseInt(sb.referrals || 0), streak: parseInt(sb.streak || 0), total_earned: parseFloat(sb.total_earned || 0), vip_level: sb.vip_level || 'FREE', vip_until: sb.vip_until || null, dailyAds: parseInt(sb.daily_ads || 0), dailyDate: sb.daily_date || todayStr(), lastDaily: sb.last_daily || null, lastQuiz: sb.last_quiz || 0, lastAd: sb.last_ad || 0, adsToday: sb.ads_today || 0, lastAdDay: sb.last_ad_day || '', tasksDone: sb.tasks_done || [], completedTasks: sb.completed_tasks || sb.tasks_done || [], pendingTopup: sb.pending_topup || null, pendingWithdraw: sb.pending_withdraw || null, device_id: sb.device_id || null, unlockedLevels: sb.unlocked_levels || [1], levelExpiresAt: sb.level_expires_at || 0, referred_by: sb.referred_by || null };
-    users.set(key, u); return u;
-  }
+  if(db.users[key]){ users.set(key, db.users[key]); return db.users[key]; }
   return null;
 }
-// v2 FIX: Referral NOT paid here - paid ONLY after friend watches 10 ads in /api/watch
 async function createUser(id, data){
   data = data || {};
   const key = String(id);
   const region = data.region || 'SA';
   const u = { id: key, user_id: parseInt(id) || null, username: data.username || '', first_name: data.first_name || data.name || 'friend', name: data.first_name || data.name || 'friend', region: region, currency: region==='USA'?'$':'R', balance:0, coins:0, points:0, level:1, total_ads:0, referrals:0, streak:0, total_earned:0, vip_level:'FREE', vip_until:null, dailyAds:0, dailyDate:todayStr(), lastDaily:null, lastQuiz:0, lastAd:0, adsToday:0, lastAdDay:'', tasksDone:[], completedTasks:[], pendingTopup:null, pendingWithdraw:null, device_id:data.device_id || null, unlockedLevels:[1], levelExpiresAt:0, referred_by: data.referred_by || null, referralPaid:false };
-  users.set(key, u); await sbUpsertUser(u);
+  users.set(key, u); db.users[key]=u; saveDb();
   return u;
 }
 async function getUserAsync(id, name, extra){
@@ -144,7 +132,7 @@ async function getUserAsync(id, name, extra){
 async function updateUser(id, patch){
   let u = users.get(String(id)) || await getUser(id);
   if(!u) return null;
-  Object.assign(u, patch); users.set(String(id), u); await sbUpsertUser(u); return u;
+  Object.assign(u, patch); users.set(String(id), u); db.users[String(id)]=u; saveDb(); return u;
 }
 function formatUserForFrontend(u){
   if(u.dailyDate!==todayStr()){ u.dailyAds=0; u.dailyDate=todayStr(); }
@@ -156,7 +144,6 @@ function formatUserForFrontend(u){
   return { id: u.id, user_id: u.user_id || u.id, username: u.username, first_name: u.first_name, name: u.name, region: u.region, currency: u.currency, balance: u.balance, coins: u.coins, points: 0, level: u.level, total_ads: u.total_ads, referrals: u.referrals, streak: u.streak, total_earned: u.total_earned, vip_level: getVipName(u), vipBadge: getVipName(u), vip_until: u.vip_until, levelName: lvl.name, perAd: perAd, dailyLimit: dailyLimit, dailyAds: dailyAds, dailyLeft: dailyLeft, minWithdrawUSDT: 20, minCash: minCash, minLabel: u.region==='SA'?'R'+levelMinRand(u.level||1):'$20', usdtToZar: USDT_TO_ZAR, usdtBalance: parseFloat(usdtBal.toFixed(4)), unlockedLevels: u.unlockedLevels || [1], levelExpiresAt: u.levelExpiresAt || 0, expiresInDays: u.levelExpiresAt? Math.max(0, Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0, withdrawMin: lvl.withdrawMin, quizUnlocked: (u.total_ads||0)>=QUIZ_UNLOCK_ADS, quizNeed: Math.max(0, QUIZ_UNLOCK_ADS-(u.total_ads||0)) };
 }
 function getPerAd(u){ const lvl=getLevel(u); return { cash: u.region==='SA'? lvl.adCashSA : lvl.adUSD, coins: lvl.adReward, usd: u.region==='SA'? lvl.adCashSA : lvl.adUSD, dailyLimit: lvl.adLimit, minWithdrawUSDT: 20 }; }
-// ===== CashFreeWorld Wallet Verify - v2 =====
 function verifyWalletCFW(method, wallet){
   wallet = (wallet||'').trim();
   if(!wallet) return {valid:false, error:'Enter wallet'};
@@ -170,7 +157,6 @@ function verifyWalletCFW(method, wallet){
     return {valid:true, details:'Gram '+wallet.slice(0,6)+'... verified'};
   }
   if(method.indexOf('Tron')>=0 || method.indexOf('Tether')>=0 || method.indexOf('USDT')>=0){
-    // Dollars Walt is also USDT but starts UQ - check Dollars first in frontend, here: if UQ, treat as Walt
     if(wallet.startsWith('UQ')) return {valid:true, details:'Walt Dollars verified'};
     if(!wallet.startsWith('T') || wallet.length!==34) return {valid:false, error:'Tron/USDT must be 34 chars starting T... You typed '+wallet.length+' chars.'};
     return {valid:true, details:'Tron/USDT '+wallet.slice(0,6)+'... verified'};
@@ -184,7 +170,7 @@ function verifyWalletCFW(method, wallet){
 let bot = null;
 if(BOT_TOKEN){ try{ bot = new Telegraf(BOT_TOKEN); console.log('Bot created - Shaya Watch Bot'); }catch(e){ console.log('Bot create failed', e.message); } }
 app.get('/health', function(req,res){ res.json({ok:true, bot:'Shaya Watch Bot', time:new Date().toISOString()}); });
-app.get('/api/version', function(req,res){ res.json({version:'shaya-watch-bot-v2-fixed', giga:'9114', onclicka:'472254', minSA:'Dynamic R350->R33', minUSA:'$20', withdraw:'CASH BALANCE ONLY', airtime:'REMOVED', data:'REMOVED', perAdSA:'R0.05 per 2 ads + 5 Coins', perAdUSA:'$0.005 per 2 ads + 5 Coins', adMode:'2-in-1', coins:'Cash or VIP', vip:'Coins / Stars ONLY'}); });
+app.get('/api/version', function(req,res){ res.json({version:'shaya-watch-bot-v3-no-supabase-dbjson', giga:'9114', onclicka:'472254', minSA:'Dynamic R350->R33', minUSA:'$20', withdraw:'CASH BALANCE ONLY', airtime:'REMOVED', data:'REMOVED', perAdSA:'R0.05 per 2 ads + 5 Coins', perAdUSA:'$0.005 per 2 ads + 5 Coins', adMode:'2-in-1', coins:'Cash or VIP', vip:'Coins / Stars ONLY'}); });
 app.get('/', function(req,res){ res.sendFile(path.join(__dirname, 'index.html')); });
 app.get('/api/rate', async function(req,res){ const r = await refreshRate(); res.json({usdtToZar:r, usdt:1, zar:r, usd:1}); });
 app.get('/api/convert-usdt', async function(req,res){ const usdt=parseFloat(req.query.usdt || 0); const r=await refreshRate(); res.json({usdt:usdt, zar:(usdt*r).toFixed(2), usd:usdt.toFixed(2), rate:r, usdtToZar:r}); });
@@ -192,7 +178,6 @@ app.get('/api/vip-plans', async function(req,res){ const region=req.query.region
 app.get('/api/user/:id', async function(req,res){ const u = await getUserAsync(req.params.id, null); if(!u) return res.json({error:'user not found - send /start in bot first'}); res.json(formatUserForFrontend(u)); });
 app.post('/api/sync', async function(req,res){ const b=req.body; let u = await getUserAsync(b.user_id, null); const patch={}; if(b.balance!==undefined) patch.balance=parseFloat(b.balance); if(b.coins!==undefined) patch.coins=parseInt(b.coins); if(b.total_ads!==undefined) patch.total_ads=parseInt(b.total_ads); if(b.referrals!==undefined) patch.referrals=parseInt(b.referrals); if(b.streak!==undefined) patch.streak=parseInt(b.streak); if(b.total_earned!==undefined) patch.total_earned=parseFloat(b.total_earned); if(b.region){ patch.region=b.region; patch.currency=b.region==='USA'?'$':'R'; } if(b.vip_level) patch.vip_level=b.vip_level; const updated = await updateUser(u.id, patch); res.json({success:true, user:formatUserForFrontend(updated)}); });
 app.post('/api/set-region', async function(req,res){ const b=req.body; if(b.region!=='SA' && b.region!=='USA') return res.json({error:'Invalid region'}); let u = await getUserAsync(b.user_id, null); if(u.region===b.region) return res.json({success:true, user:formatUserForFrontend(u)}); const rate=await refreshRate(); const oldRegion=u.region, oldBalance=u.balance; let newBalance=oldBalance; if(oldRegion==='SA'&&b.region==='USA') newBalance=oldBalance/rate; else if(oldRegion==='USA'&&b.region==='SA') newBalance=oldBalance*rate; const updated=await updateUser(u.id, {region:b.region, currency:b.region==='USA'?'$':'R', balance:parseFloat(newBalance.toFixed(2))}); res.json({success:true, user:formatUserForFrontend(updated)}); });
-// v2: Verify wallet + topup - CashFreeWorld style
 app.post('/api/verify-wallet', async function(req,res){
   const v = verifyWalletCFW(req.body.method||'', req.body.wallet||'');
   if(!v.valid) return res.json(v);
@@ -211,7 +196,6 @@ app.post('/api/watch', async function(req,res){
   const perAd=getPerAd(u);
   if((u.dailyAds||0)>=perAd.dailyLimit) return res.json({error:'Daily limit reached! '+getVipName(u)+' = '+perAd.dailyLimit+'/day. Buy Level '+((u.level||1)+1)+' for '+levelAds((u.level||1)+1)+'/day!', dailyAds:u.dailyAds, dailyLimit:perAd.dailyLimit});
   const updated=await updateUser(u.id, { balance: parseFloat((u.balance+perAd.cash).toFixed(2)), coins: u.coins+perAd.coins, total_ads:(u.total_ads||0)+1, total_earned: parseFloat(((u.total_earned||0)+perAd.cash).toFixed(2)), dailyAds:(u.dailyAds||0)+1, dailyDate:todayStr(), lastAd:Date.now(), adsToday:(u.adsToday||0)+1, lastAdDay:todayStr() });
-  // v2 FIX: Referral paid ONLY when friend reaches 10 ads, once
   if(updated.total_ads===10 && u.referred_by && !u.referralPaid){
     try{
       let ref = await getUser(u.referred_by);
@@ -331,9 +315,8 @@ app.post('/api/buy-stars', async function(req,res){ return res.json({error:'Star
 app.post('/api/request-vip', async function(req,res){
   const b=req.body; let u=await getUserAsync(b.user_id, null);
   const reqObj={id:vipRequests.length+1, user_id:parseInt(u.id)||u.id, username:u.username, first_name:u.first_name, plan:b.plan, method:b.method||'Stars', proof:b.proof||'', status:'pending', created_at:new Date().toISOString()};
-  vipRequests.push(reqObj); await sbInsert('vip_requests', reqObj); res.json({success:true, plan:b.plan});
+  vipRequests.push(reqObj); saveDb(); res.json({success:true, plan:b.plan});
 });
-// ===== WITHDRAW v2 - CASH ONLY - NO Airtime - NO Data =====
 app.post('/api/withdraw', async function(req,res){
   const b=req.body;
   const id=b.user_id || b.userId; let u=await getUserAsync(id, b.name);
@@ -347,7 +330,6 @@ app.post('/api/withdraw', async function(req,res){
   if(!cleanMethod) cleanMethod='Dollars (USDT) - Walt';
   const walletVal=(b.wallet||b.detail||'').trim();
   if(!walletVal) return res.json({error:'Enter your wallet / account'});
-  // Verify wallet - CashFreeWorld style
   const vv = verifyWalletCFW(cleanMethod, walletVal);
   if(!vv.valid) return res.json({error:vv.error});
   const lvl=getLevel(u);
@@ -358,19 +340,18 @@ app.post('/api/withdraw', async function(req,res){
     if((u.balance||0) < needAmount) return res.json({error:'Need '+minLabel+' Cash Balance. Balance: '+u.currency+(u.balance||0).toFixed(2)+'. Convert Coins to Cash first. Min is '+minLabel+' - Level '+u.level+'!'});
     await updateUser(u.id, {balance: parseFloat((u.balance-needAmount).toFixed(2)), pendingWithdraw:{method:'Capitec', detail: walletVal, amountLabel: minLabel, amountCash:needAmount, need:0, date: new Date().toISOString()}});
     const wh2 = {id:withdrawals.length+1, user_id:parseInt(u.id)||u.id, userKey:String(u.id), username:u.username, first_name:u.first_name, method:'Capitec / Bank', wallet:walletVal, detail:walletVal, amountCash:needAmount, amountLabel:minLabel, coinsUsed:0, need:0, region:u.region, vip_level:getVipName(u), status:'pending', created_at:new Date().toISOString()};
-    withdrawals.push(wh2); await sbInsert('withdrawals', wh2);
+    withdrawals.push(wh2); saveDb();
     if(ADMIN_ID && bot){
       await bot.telegram.sendMessage(ADMIN_ID, 'WITHDRAW REQUEST - CAPITEC - CASH\n\nUser: '+u.name+' (@'+u.username+') ID:'+u.id+'\nMethod: Capitec Bank\nDetail: '+walletVal+'\nAmount: '+minLabel+' Cash\nLevel: '+lvl.name+' | Balance Left: '+(u.balance-needAmount).toFixed(2)+'\n\nPay them, then press Paid below.', { reply_markup: { inline_keyboard: [[{ text:'Paid', callback_data:'approve_withdraw_'+u.id }],[{ text:'Reject', callback_data:'reject_withdraw_'+u.id }]] } }).catch(function(){});
     }
     return res.json({success:true, msg:'Withdraw request sent! '+minLabel+' via Capitec to '+walletVal+'.'});
   }
-  // Gram / Tron / USDT / Dollars Walt - withdraw FULL cash balance (min check first)
   const minCash = u.region==='SA' ? levelMinRand(u.level||1) : MIN_WITHDRAW_USA;
   if(u.balance<minCash) return res.json({error:'Min withdraw is '+minLabel+' CASH ONLY. You have '+u.currency+u.balance.toFixed(2)+'.'});
   const usdtAmount=u.region==='SA'?(u.balance/USDT_TO_ZAR):u.balance;
   const zarAmount=u.region==='SA'?u.balance:u.balance*USDT_TO_ZAR;
   const w={id:withdrawals.length+1, user_id:parseInt(u.id)||u.id, userKey:String(u.id), username:u.username, first_name:u.first_name, method:cleanMethod, wallet:walletVal, detail:walletVal, amountCash:parseFloat(u.balance.toFixed(2)), amountLabel:u.currency+u.balance.toFixed(2)+' = $'+usdtAmount.toFixed(2)+' USDT', usdtAmount:parseFloat(usdtAmount.toFixed(2)), zarAmount:parseFloat(zarAmount.toFixed(2)), region:u.region, vip_level:getVipName(u), status:'pending', created_at:new Date().toISOString()};
-  withdrawals.push(w); await sbInsert('withdrawals', w);
+  withdrawals.push(w); saveDb();
   await updateUser(u.id, {balance:0, pendingWithdraw:{method:cleanMethod, detail:walletVal, amountLabel:u.currency+w.amountCash+' = $'+w.usdtAmount+' USDT', amountCash:w.amountCash, need:0, date:new Date().toISOString(), withdrawId:w.id}});
   if(bot && ADMIN_ID) bot.telegram.sendMessage(ADMIN_ID, 'NEW WITHDRAW - WALT - CASH\n\nUser: '+u.first_name+' (@'+u.username+') ID: '+u.id+'\nAmount: '+u.currency+w.amountCash+' = $'+w.usdtAmount+' USDT'+(u.region==='SA'?' = R'+w.zarAmount:'')+'\nMethod: '+w.method+'\nWallet: '+walletVal+'\n\nPay them, then press Paid.', { reply_markup: { inline_keyboard: [[{ text:'Paid', callback_data:'approve_withdraw_'+u.id }],[{ text:'Reject', callback_data:'reject_withdraw_'+u.id }]] } }).catch(function(){});
   res.json({success:true, usdtAmount:w.usdtAmount, zarAmount:w.zarAmount});
@@ -378,10 +359,6 @@ app.post('/api/withdraw', async function(req,res){
 app.get('/api/withdraw-history', async function(req,res){
   const uid = String(req.query.user_id || req.query.userId || '');
   if(!uid) return res.json([]);
-  // v2 FIX: Load from Supabase if RAM empty (after redeploy)
-  if(supabase && withdrawals.length===0){
-    try{ const r = await supabase.from('withdrawals').select('*').order('created_at',{ascending:false}).limit(200); if(r.data) withdrawals.push(...r.data); }catch(e){}
-  }
   const list = withdrawals.filter(function(w){ return String(w.user_id)===uid || String(w.user_id)===String(parseInt(uid)) || (w.userKey && String(w.userKey)===uid); }).slice().reverse();
   res.json(list.map(function(w){ const wc = w.region==='USA' ? '$' : 'R'; return { id: w.id, method: w.method, detail: w.wallet || w.detail || '', amountCash: w.amountCash || 0, amountLabel: w.amountLabel || (w.amountCash ? (wc+w.amountCash) : ''), coinsUsed: w.coinsUsed || 0, usdtAmount: w.usdtAmount || 0, status: w.status || 'pending', created_at: w.created_at || w.date || new Date().toISOString() }; }));
 });
@@ -418,7 +395,6 @@ app.get('/api/leaderboard', async function(req,res){
   const all=Array.from(users.values()).sort(function(a,b){ return (b.balance+(b.coins/1000)*(b.region==='SA'?USDT_TO_ZAR:1))-(a.balance+(a.coins/1000)*(a.region==='SA'?USDT_TO_ZAR:1)); }).slice(0,20).map(function(u){ return {user_id:u.user_id||u.id, username:u.username, first_name:u.first_name, region:u.region, vip_level:getVipName(u), balance:u.balance, coins:u.coins}; });
   res.json(all);
 });
-// v2 FIX: Offerwall 50% + dedupe
 app.post('/api/offerwall-credit', async function(req,res){
   const b=req.body; let u=await getUserAsync(b.user_id, null);
   const raw=Math.floor(parseFloat(b.amount)||0); if(raw<=0) return res.json({error:'Invalid amount'});
@@ -428,7 +404,7 @@ app.post('/api/offerwall-credit', async function(req,res){
   }
   const coinsToAdd=Math.floor(raw*0.5);
   const updated=await updateUser(u.id, {coins:(u.coins||0)+coinsToAdd, total_earned:(u.total_earned||0)+(coinsToAdd/1000)});
-  offerwallRewards.push({user_id:u.id, amount:coinsToAdd, raw:raw, rewardId:b.rewardId||'', hash:b.hash||'', source:b.source||'giga-offerwall-9114', created_at:new Date().toISOString()});
+  offerwallRewards.push({user_id:u.id, amount:coinsToAdd, raw:raw, rewardId:b.rewardId||'', hash:b.hash||'', source:b.source||'giga-offerwall-9114', created_at:new Date().toISOString()}); saveDb();
   res.json({success:true, coinsAdded:coinsToAdd, user:formatUserForFrontend(updated)});
 });
 async function fetchYouTube(query, region, maxResults){
@@ -516,7 +492,6 @@ if(bot){
     if(ctx.from.id!==ADMIN_ID) return ctx.reply('Admin only');
     let pendingList=[];
     for(let kv of users){ const u=kv[1]; if(u.pendingTopup) pendingList.push({id:u.id, name:u.name||u.first_name||'friend', username:u.username||'', pending:u.pendingTopup}); }
-    if(supabase){ try{ const res2=await supabase.from('users').select('id, name, first_name, username, pending_topup').not('pending_topup','is',null); const data=res2.data; if(data){ for(let row of data){ if(row.pending_topup && !pendingList.find(function(p){ return String(p.id)===String(row.id); })) pendingList.push({id:row.id, name:row.name||row.first_name||'friend', username:row.username||'', pending:row.pending_topup}); } } }catch(e){} }
     if(pendingList.length===0) return ctx.reply('No pending topups. All clear!');
     let txt='PENDING TOPUPS ('+pendingList.length+')\n\n'; pendingList.forEach(function(p,i){ txt+=(i+1)+'. '+p.name+' (@'+p.username+') ID:'+p.id+'\n   Package: '+p.pending.packageId+' - R'+p.pending.price+' = '+giveLine(p.pending.coins||0)+'\n   Proof: '+p.pending.proof+'\n\n'; }); txt+='\nPress Approve on the request message, or type:\n/approveall';
     await ctx.reply(txt);
@@ -525,7 +500,6 @@ if(bot){
     if(ctx.from.id!==ADMIN_ID) return ctx.reply('Admin only');
     let pendingList=[];
     for(let kv of users){ const u=kv[1]; if(u.pendingTopup) pendingList.push(u); }
-    if(supabase){ try{ const res3=await supabase.from('users').select('*').not('pending_topup','is',null); const data=res3.data; if(data){ for(let row of data){ if(row.pending_topup && !pendingList.find(function(p){ return String(p.id)===String(row.id); })){ let u=await getUser(row.id); if(u) pendingList.push(u); } } } }catch(e){} }
     if(pendingList.length===0) return ctx.reply('No pending topups to approve.');
     await ctx.reply('Approving '+pendingList.length+' topups...');
     let approved=0, failed=[], report='APPROVEALL DONE\n\n';
@@ -563,7 +537,7 @@ if(bot){
   bot.command('paywithdraw', async function(ctx){
     if(ctx.from.id!==ADMIN_ID) return ctx.reply('Admin only');
     const id=parseInt(ctx.message.text.split(' ')[1]); const w=withdrawals.find(function(x){ return x.id===id; }); if(!w) return ctx.reply('Withdraw not found');
-    w.status='paid'; ctx.reply('Marked withdraw #'+id+' as PAID');
+    w.status='paid'; saveDb(); ctx.reply('Marked withdraw #'+id+' as PAID');
     try{ await ctx.telegram.sendMessage(w.user_id, 'Your withdraw of $'+w.usdtAmount+' USDT has been PAID!'); }catch(e){}
   });
   bot.command('stats', async function(ctx){ if(ctx.from.id!==ADMIN_ID) return; ctx.reply('STATS\nUsers: '+users.size+'\nWithdraws Paid: '+withdrawals.filter(function(w){ return w.status==='paid'; }).length+'\nPending: '+withdrawals.filter(function(w){ return w.status==='pending'; }).length+'\nRate: 1 USDT = R'+USDT_TO_ZAR.toFixed(2)+' / $1.00\nGroup Post: '+(GROUP_CHAT_ID ? 'ON - '+GROUP_CHAT_ID : 'OFF - Add GROUP_CHAT_ID in Render')); });
@@ -626,6 +600,7 @@ if(bot){
     if(data.indexOf('approve_withdraw_')===0){
       const userId = data.replace('approve_withdraw_','');
       for(let i=withdrawals.length-1;i>=0;i--){ if(String(withdrawals[i].user_id)===String(userId) || String(withdrawals[i].userKey)===String(userId)){ if(withdrawals[i].status==='pending'){ withdrawals[i].status='paid'; break; } } }
+      saveDb();
       try{ await ctx.answerCbQuery('Marked as Paid'); }catch(e){}
       try{ await ctx.editMessageText((ctx.callbackQuery.message && ctx.callbackQuery.message.text || 'Withdraw') + '\n\nPAID - Admin confirmed'); }catch(e){}
       const target=await getUser(userId); if(target) await updateUser(target.id, {pendingWithdraw:null});
@@ -635,6 +610,7 @@ if(bot){
     if(data.indexOf('reject_withdraw_')===0){
       const userId = data.replace('reject_withdraw_','');
       for(let i=withdrawals.length-1;i>=0;i--){ if(String(withdrawals[i].user_id)===String(userId) || String(withdrawals[i].userKey)===String(userId)){ if(withdrawals[i].status==='pending'){ withdrawals[i].status='rejected'; break; } } }
+      saveDb();
       const target=await getUser(userId);
       if(target && target.pendingWithdraw){
         const refundCash = target.pendingWithdraw.amountCash || 0;
@@ -653,7 +629,7 @@ if(bot){
       return;
     }
   });
-  bot.launch().then(function(){ console.log('Bot launched @ShayaWatchAllBot - v2'); }).catch(function(e){ console.log('Bot launch failed', e.message); });
+  bot.launch().then(function(){ console.log('Bot launched @ShayaWatchAllBot - v3 db.json'); }).catch(function(e){ console.log('Bot launch failed', e.message); });
   process.once('SIGINT', function(){ bot.stop('SIGINT'); }); process.once('SIGTERM', function(){ bot.stop('SIGTERM'); });
 } else console.log('BOT_TOKEN not set - bot disabled, API still works');
-app.listen(PORT, function(){ console.log('Shaya Watch Bot v2 running on '+PORT); console.log('WebApp: '+WEBAPP_URL); });
+app.listen(PORT, function(){ console.log('Shaya Watch Bot v3 running on '+PORT); console.log('WebApp: '+WEBAPP_URL); });
