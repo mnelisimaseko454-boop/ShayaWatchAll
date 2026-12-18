@@ -10,7 +10,6 @@ const { Telegraf } = require('telegraf');
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
-app.use(express.static(__dirname));
 const PORT = process.env.PORT || 3000;
 const BOT_TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
 const WEBAPP_URL = process.env.WEBAPP_URL || 'https://shayawatchall.onrender.com';
@@ -168,8 +167,8 @@ function verifyWalletCFW(method, wallet){
 let bot = null;
 if(BOT_TOKEN){ try{ bot = new Telegraf(BOT_TOKEN); console.log('Bot created - Shaya Watch Bot'); }catch(e){ console.log('Bot create failed', e.message); } }
 app.get('/health', function(req,res){ res.json({ok:true, bot:'Shaya Watch Bot', time:new Date().toISOString()}); });
-app.get('/api/version', function(req,res){ res.json({version:'shaya-watch-bot-v4-profitable-coins-only', giga:'9114', onclicka:'472254', minSA:'R50', minUSA:'$5', minCoins:20000, withdraw:'CASH BALANCE ONLY - Convert First', perAd:'+5 Coins per 2 ads', convert:'1000 Coins = R2.50 / $0.25', adMode:'2-in-1', coins:'Cash or VIP', vip:'Coins / Stars ONLY'}); });
-app.get('/', function(req,res){ res.sendFile(path.join(__dirname, 'index.html')); });
+app.get('/api/version', function(req,res){ res.json({version:'shaya-watch-bot-v5-profitable-coins-only', giga:'9114', onclicka:'472254', minSA:'R50', minUSA:'$5', minCoins:20000, withdraw:'CASH BALANCE ONLY - Convert First', perAd:'+5 Coins per 2 ads', convert:'1000 Coins = R2.50 / $0.25', adMode:'2-in-1', coins:'Cash or VIP', vip:'Coins / Stars ONLY'}); });
+app.get('/', function(req,res){ res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.get('/api/rate', async function(req,res){ const r = await refreshRate(); res.json({usdtToZar:r, usdt:1, zar:r, usd:1}); });
 app.get('/api/convert-usdt', async function(req,res){ const usdt=parseFloat(req.query.usdt || 0); const r=await refreshRate(); res.json({usdt:usdt, zar:(usdt*r).toFixed(2), usd:usdt.toFixed(2), rate:r, usdtToZar:r}); });
 app.get('/api/vip-plans', async function(req,res){ const region=req.query.region || 'SA'; const out={}; for(let i=1;i<=20;i++){ const l=LEVELS[i]; out[l.name]= { name:l.name, level:i, perAdCoins:5, perAdCash:0, dailyLimit:10, minWithdrawUSDT:5, days:30, stars:l.starsCost, coinsCost:l.coinsCost, withdrawMin:20000, minRand:50 }; } res.json(out); });
@@ -336,7 +335,6 @@ app.post('/api/withdraw', async function(req,res){
   const lvl=getLevel(u);
   const minLabel = minLabelFor(u);
   const needAmount = u.region==='USA' ? 5 : 50;
-  // MUST have R50 / $5 Cash Balance - Convert Coins first
   if((u.balance||0) < needAmount) return res.json({error:'Need '+minLabel+' Cash Balance. You have '+u.currency+(u.balance||0).toFixed(2)+' Cash + '+u.coins+' Coins. Convert Coins to Cash first! Min is '+minLabel+' - 20,000 Coins!'});
   const isCapitec = cleanMethod==='Capitec / Bank' || cleanMethod==='capitec' || cleanMethod.indexOf('Capitec')>=0;
   if(isCapitec){
@@ -626,7 +624,7 @@ if(bot){
       return;
     }
   });
-  bot.launch().then(function(){ console.log('Bot launched @ShayaWatchAllBot - v4 profitable'); }).catch(function(e){ console.log('Bot launch failed', e.message); });
+  bot.launch().then(function(){ console.log('Bot launched @ShayaWatchAllBot - v5 profitable'); }).catch(function(e){ console.log('Bot launch failed', e.message); });
   process.once('SIGINT', function(){ bot.stop('SIGINT'); }); process.once('SIGTERM', function(){ bot.stop('SIGTERM'); });
 } else console.log('BOT_TOKEN not set - bot disabled, API still works');
-app.listen(PORT, function(){ console.log('Shaya Watch Bot v4 running on '+PORT); console.log('WebApp: '+WEBAPP_URL); });
+app.listen(PORT, function(){ console.log('Shaya Watch Bot v5 running on '+PORT); console.log('WebApp: '+WEBAPP_URL); });
