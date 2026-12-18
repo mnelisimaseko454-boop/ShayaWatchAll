@@ -1,21 +1,18 @@
-{
-  "name": "Shaya Watch Bot - Watch Ads, Earn Cash",
-  "short_name": "ShayaWatch",
-  "description": "Watch Ads, YouTube, Quiz, Offers - Earn Cash - Withdraw R350 / $20",
-  "id": "/",
-  "start_url": "/?source=pwa",
-  "scope": "/",
-  "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0a0a0a",
-  "theme_color": "#0a0a0a",
-  "lang": "en",
-  "dir": "ltr",
-  "categories": ["finance", "entertainment"],
-  "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
-}
+// ShayaWatchAll - v6 - NO CACHE for HTML, always fresh
+const CACHE = 'shaya-watch-v6';
+self.addEventListener('install', function(e){
+  self.skipWaiting();
+});
+self.addEventListener('activate', function(e){
+  e.waitUntil(caches.keys().then(function(ks){
+    return Promise.all(ks.map(function(k){ if(k!==CACHE) return caches.delete(k); }));
+  }).then(function(){ return self.clients.claim(); }));
+});
+self.addEventListener('fetch', function(e){
+  // Always go to network for HTML - never serve old cached page
+  if(e.request.mode==='navigate' || e.request.destination==='document'){
+    e.respondWith(fetch(e.request).catch(function(){ return caches.match(e.request); }));
+    return;
+  }
+  e.respondWith(fetch(e.request).catch(function(){ return caches.match(e.request); }));
+});
