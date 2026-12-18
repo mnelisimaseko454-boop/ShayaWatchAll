@@ -1,4 +1,4 @@
-// ===== SHAYA WATCH BOT - FULL - v4 - PROFITABLE COINS-ONLY - NO SUPABASE =====
+// ===== SHAYA WATCH BOT - FULL - v5 - PROFITABLE COINS-ONLY - NO SUPABASE =====
 // Bot: @ShayaWatchAllBot | Giga 9114 + Offerwall 9114 + OnclickA 472254
 // MODEL LIKE SHAYAEARN / CASHFREEWORLD: Earn Coins ONLY -> Convert Coins to Cash -> Withdraw Cash
 // Watch 2 Ads = +5 Coins | Quiz +2 | Daily +20 | Convert 1000 Coins = R2.50 / $0.25 | Min Withdraw 20,000 Coins = R50 / $5
@@ -13,7 +13,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.static(__dirname));
 const PORT = process.env.PORT || 3000;
 const BOT_TOKEN = process.env.BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
-const WEBAPP_URL = process.env.WEBAPP_URL || 'https://shaya-watch-all-9d6z.onrender.com';
+const WEBAPP_URL = process.env.WEBAPP_URL || 'https://shayawatchall.onrender.com';
 const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY || '';
 const ADMIN_ID = parseInt(process.env.ADMIN_ID || '0');
 const GROUP_URL = 'https://t.me/ShayaEarnNetwork';
