@@ -99,6 +99,28 @@ function parseTopupCallback(data, prefix){
   if(lastUnd === -1) return { userId: rest, packageId: '' };
   return { userId: rest.slice(0, lastUnd), packageId: rest.slice(lastUnd+1) };
 }
+// ===== NEW - Find user by ANY id - fixes /approvevip User not found =====
+function findUserByAnyId(searchId){
+  const s = String(searchId||'').trim();
+  if(!s) return null;
+  if(users.has(s)) return users.get(s);
+  if(db.users[s]) return db.users[s];
+  for(let kv of users){
+    const u = kv[1];
+    if(String(u.id)===s || String(u.user_id)===s || String(u.device_id||'')===s) return u;
+  }
+  for(let k in db.users){
+    const u = db.users[k];
+    if(String(u.id)===s || String(u.user_id)===s) return u;
+  }
+  return null;
+}
+function parseVipCallback(data, prefix){
+  const rest = data.replace(prefix, '');
+  const lastUnd = rest.lastIndexOf('_');
+  if(lastUnd === -1) return { userId: rest, level: 2 };
+  return { userId: rest.slice(0, lastUnd), level: parseInt(rest.slice(lastUnd+1)) || 2 };
+}
 async function getUser(id){
   const key = String(id);
   if(users.has(key)) return users.get(key);
@@ -129,8 +151,9 @@ async function getUserAsync(id, name, extra){
 }
 async function updateUser(id, patch){
   let u = users.get(String(id)) || await getUser(id);
+  if(!u) u = findUserByAnyId(id);
   if(!u) return null;
-  Object.assign(u, patch); users.set(String(id), u); db.users[String(id)]=u; saveDb(); return u;
+  Object.assign(u, patch); users.set(String(u.id), u); db.users[String(u.id)]=u; saveDb(); return u;
 }
 function formatUserForFrontend(u){
   if(u.dailyDate!==todayStr()){ u.dailyAds=0; u.dailyDate=todayStr(); }
@@ -186,7 +209,6 @@ app.post('/api/verify-topup', async function(req,res){
   if(!pkg) return res.json({valid:false, error:'Package not found'});
   res.json({valid:true, details:'Topup '+pkg.label+' - Proof "'+(req.body.txHash||req.body.proof||'').slice(0,12)+'..." - Admin check Capitec '+TOPUP_ACCOUNT+' manually'});
 });
-// ===== WATCH - COINS ONLY =====
 app.post('/api/watch', async function(req,res){
   const u0=req.body; let u=await getUserAsync(u0.user_id, null);
   if(u0.adCount!==undefined && parseInt(u0.adCount)<2) return res.json({error:'Watch 2 ads first! 2 Ads = 1 Reward. You watched '+(u0.adCount||0)+'/2.'});
@@ -247,7 +269,6 @@ app.post('/api/daily', async function(req,res){
   const updated=await updateUser(u.id, {coins:u.coins+20, streak:(u.streak||0)+1, lastDaily:todayStr()});
   res.json({success:true, bonusCash:0, bonusCoins:20, streak:updated.streak, balance:updated.balance});
 });
-// ===== v6 - QUIZ / CHECKIN / SPIN / STATIC - SERVER SAVE =====
 app.post('/api/quiz-earn', async function(req,res){
   const u = await getUserAsync(req.body.user_id, null);
   const add = Math.min(10, parseInt(req.body.coins||0));
@@ -285,7 +306,6 @@ app.post('/api/static-task', async function(req,res){
   const upd = await updateUser(u.id, {coins:u.coins+reward, staticDone:done.concat([tid])});
   res.json({success:true, reward:reward, coins:upd.coins});
 });
-// ===== CONVERT - 1000 Coins = R2.50 / $0.25 =====
 app.post('/api/convert', async function(req,res){
   const u0=req.body; let u=await getUserAsync(u0.user_id, null);
   if((u.coins||0)<1000) return res.json({error:'Need 1000 Coins. You have '+u.coins+'.'});
@@ -326,10 +346,10 @@ app.post('/api/vip', async function(req,res){
   }
   if(b.action==='upgrade_request'){
     const target=Number(b.targetLevel)||2; const lvl=LEVELS[target]||LEVELS[2];
-    const reqObj={id:vipRequests.length+1, user_id:parseInt(u.id)||u.id, username:u.username, first_name:u.first_name, plan:lvl.name+' (Level '+target+')', method:b.payMethod||b.method||'Capitec', proof:b.proof||'', status:'pending', created_at:new Date().toISOString()};
+    const reqObj={id:vipRequests.length+1, user_id:parseInt(u.id)||u.id, userKey:String(u.id), username:u.username, first_name:u.first_name, plan:lvl.name+' (Level '+target+')', method:b.payMethod||b.method||'Capitec', proof:b.proof||'', status:'pending', created_at:new Date().toISOString()};
     vipRequests.push(reqObj); saveDb();
     if(ADMIN_ID && bot){
-      await bot.telegram.sendMessage(ADMIN_ID, 'VIP UPGRADE REQUEST - MANUAL\n\nUser: '+u.name+' (@'+u.username+') ID:'+u.id+'\nWants: '+lvl.name+' (Level '+target+')\nMethod: '+(b.payMethod||b.method||'Capitec')+'\nProof: '+(b.proof||'')+'\nCoins Cost: '+lvl.coinsCost+' | Stars: '+lvl.starsCost+'\n\nCheck bank, then /approvevip '+u.id+' '+target, {}).catch(function(){});
+      await bot.telegram.sendMessage(ADMIN_ID, 'VIP UPGRADE REQUEST - MANUAL\n\nUser: '+u.name+' (@'+u.username+') ID:'+u.id+'\nWants: '+lvl.name+' (Level '+target+')\nMethod: '+(b.payMethod||b.method||'Capitec')+'\nProof: '+(b.proof||'')+'\nCoins Cost: '+lvl.coinsCost+' | Stars: '+lvl.starsCost+'\n\nCheck bank, then press Approve below.', { reply_markup: { inline_keyboard: [[{ text:'✅ Approve '+lvl.name, callback_data:'approve_vip_'+u.id+'_'+target }],[{ text:'❌ Decline', callback_data:'reject_vip_'+u.id }]] } }).catch(function(){});
     }
     return res.json({msg:'VIP Upgrade request sent! Admin will check payment and activate '+lvl.name+'.'});
   }
@@ -364,7 +384,6 @@ app.post('/api/request-vip', async function(req,res){
   const reqObj={id:vipRequests.length+1, user_id:parseInt(u.id)||u.id, username:u.username, first_name:u.first_name, plan:b.plan, method:b.method||'Stars', proof:b.proof||'', status:'pending', created_at:new Date().toISOString()};
   vipRequests.push(reqObj); saveDb(); res.json({success:true, plan:b.plan});
 });
-// ===== WITHDRAW - CASH ONLY - MIN R50 / $5 =====
 app.post('/api/withdraw', async function(req,res){
   const b=req.body;
   const id=b.user_id || b.userId; let u=await getUserAsync(id, b.name);
@@ -439,7 +458,6 @@ app.get('/api/leaderboard', async function(req,res){
   const all=Array.from(users.values()).sort(function(a,b){ return (b.balance+(b.coins*0.0025))-(a.balance+(a.coins*0.0025)); }).slice(0,20).map(function(u){ return {user_id:u.user_id||u.id, username:u.username, first_name:u.first_name, region:u.region, vip_level:getVipName(u), balance:u.balance, coins:u.coins}; });
   res.json(all);
 });
-// ===== OFFERWALL - 50% TO USER IN COINS, 50% YOU KEEP = PROFIT =====
 app.post('/api/offerwall-credit', async function(req,res){
   const b=req.body; let u=await getUserAsync(b.user_id, null);
   const raw=Math.floor(parseFloat(b.amount)||0); if(raw<=0) return res.json({error:'Invalid amount'});
@@ -524,7 +542,7 @@ if(bot){
     const text=ctx.message.text.trim(); const parts=text.split(/\s+/); const targetId=parts[1]; let pkgId=parts[2];
     if(!targetId || !pkgId) return ctx.reply('Usage: /approve <ID> <package>\nExample:\n/approve web_ja1p2bcvr9 p699\n/approve 1159481047 p29');
     if(pkgId==='R29'||pkgId==='29') pkgId='p29'; if(pkgId==='R79'||pkgId==='79') pkgId='p79'; if(pkgId==='R179'||pkgId==='179') pkgId='p179'; if(pkgId==='R349'||pkgId==='349') pkgId='p349'; if(pkgId==='R699'||pkgId==='699') pkgId='p699';
-    let target=await getUser(targetId); if(!target){ for(let kv of users){ if(String(kv[1].user_id)===String(targetId)||String(kv[1].id)===String(targetId)){ target=kv[1]; break; } } }
+    let target=findUserByAnyId(targetId);
     const pkg=ALL_BUY_PACKAGES.find(function(p){ return p.id===pkgId; }); if(!target||!pkg) return ctx.reply('User or package not found\nTried ID: '+targetId+'\nTried Package: '+pkgId);
     const giveCoins = (target.pendingTopup && target.pendingTopup.coins) || pkg.coins || 0;
     await updateUser(target.id, {coins:target.coins+giveCoins, pendingTopup:null});
@@ -563,19 +581,21 @@ if(bot){
   bot.command('reject', async function(ctx){
     if(ctx.from.id!==ADMIN_ID) return ctx.reply('Admin only');
     const parts=ctx.message.text.trim().split(/\s+/); const targetId=parts[1]; if(!targetId) return ctx.reply('Usage: /reject <ID>');
-    let target=await getUser(targetId); if(!target||!target.pendingTopup) return ctx.reply('No pending topup for this user.');
+    let target=findUserByAnyId(targetId); if(!target||!target.pendingTopup) return ctx.reply('No pending topup for this user.');
     await updateUser(target.id, {pendingTopup:null}); await ctx.reply('Rejected topup for '+target.name+' ('+target.id+')');
     try{ const chatId=parseInt(target.id)||target.user_id; if(chatId) await ctx.telegram.sendMessage(chatId, 'Your topup request was rejected. No payment found for Capitec '+TOPUP_ACCOUNT+'.'); }catch(e){}
   });
   bot.command('approvevip', async function(ctx){
     if(ctx.from.id!==ADMIN_ID) return ctx.reply('Admin only');
-    const parts=ctx.message.text.split(' '); const targetId=parts[1]; const levelNum=parseInt(parts[2])||2;
-    let u=await getUser(targetId); if(!u) return ctx.reply('User not found');
+    const parts=ctx.message.text.trim().split(/\s+/); const targetId=parts[1]; const levelNum=parseInt(parts[2])||2;
+    if(!targetId) return ctx.reply('Usage: /approvevip <ID> <level>\nExample:\n/approvevip 1159481047 2\n/approvevip watch_xxx 2\n\nTip: just tap ✅ Approve on the VIP request message - no typing needed.');
+    let u=findUserByAnyId(targetId); if(!u) return ctx.reply('User not found for ID: '+targetId+'\n\nUser must open the Web App at least once so they are saved in db.json. Ask them to open @ShayaWatchAllBot → OPEN SHAYA WATCH BOT, then try again.');
     const lvl=LEVELS[levelNum]; const until=new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10);
     const newUnlocked=[]; const allU=(u.unlockedLevels||[1]).concat([levelNum, levelNum<20?levelNum+1:levelNum]); allU.forEach(function(x){ if(newUnlocked.indexOf(x)===-1) newUnlocked.push(x); });
     await updateUser(u.id, {level:levelNum, vip_level:lvl.name.toUpperCase(), vip_until:until, levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
-    ctx.reply('Approved '+lvl.name+' for '+u.name+' ('+targetId+') until '+until+' - Ads 10/day - Min R50 / $5 CASH');
-    try{ await ctx.telegram.sendMessage(parseInt(u.id)||u.id, 'Your '+lvl.name+' is ACTIVE until '+until+'! Ads 10/day - Min R50 / $5 CASH'); }catch(e){}
+    const req = vipRequests.slice().reverse().find(function(r){ return String(r.user_id)===String(u.user_id) || String(r.user_id)===String(u.id) || String(r.userKey)===String(u.id); }); if(req) req.status='approved'; saveDb();
+    ctx.reply('Approved '+lvl.name+' for '+u.name+' ('+targetId+' / stored as '+u.id+') until '+until+' - Ads 10/day - Min R50 / $5 CASH');
+    try{ await ctx.telegram.sendMessage(parseInt(u.id)||u.id, 'Your '+lvl.name+' is ACTIVE until '+until+'! Ads 10/day - Min R50 / $5 CASH'); }catch(e){ console.log('Web user - VIP approved in DB, no Telegram DM'); }
   });
   bot.command('paywithdraw', async function(ctx){
     if(ctx.from.id!==ADMIN_ID) return ctx.reply('Admin only');
@@ -616,13 +636,36 @@ if(bot){
   bot.on('callback_query', async function(ctx){
     const data=ctx.callbackQuery && ctx.callbackQuery.data || '';
     const fromId=ctx.from && ctx.from.id;
-    if(data.indexOf('approve_topup_')===0 || data.indexOf('reject_topup_')===0 || data.indexOf('approve_withdraw_')===0 || data.indexOf('reject_withdraw_')===0){
+    if(data.indexOf('approve_topup_')===0 || data.indexOf('reject_topup_')===0 || data.indexOf('approve_withdraw_')===0 || data.indexOf('reject_withdraw_')===0 || data.indexOf('approve_vip_')===0 || data.indexOf('reject_vip_')===0){
       if(fromId!==ADMIN_ID){ try{ await ctx.answerCbQuery('Admin only'); }catch(e){} return; }
+    }
+    if(data.indexOf('approve_vip_')===0){
+      const parsed = parseVipCallback(data, 'approve_vip_');
+      const target = findUserByAnyId(parsed.userId);
+      if(!target){ try{ await ctx.answerCbQuery('User not found: '+parsed.userId); }catch(e){} return; }
+      const lvl = LEVELS[parsed.level] || LEVELS[2];
+      const until = new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10);
+      const newUnlocked=[]; const allU=(target.unlockedLevels||[1]).concat([parsed.level, parsed.level<20?parsed.level+1:parsed.level]); allU.forEach(function(x){ if(newUnlocked.indexOf(x)===-1) newUnlocked.push(x); });
+      await updateUser(target.id, {level:parsed.level, vip_level:lvl.name.toUpperCase(), vip_until:until, levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
+      const req = vipRequests.slice().reverse().find(function(r){ return String(r.user_id)===String(target.user_id) || String(r.user_id)===String(target.id) || String(r.userKey)===String(target.id); }); if(req) req.status='approved'; saveDb();
+      try{ await ctx.answerCbQuery('Approved '+lvl.name+'!'); }catch(e){}
+      try{ await ctx.editMessageText('APPROVED - VIP\n\n'+target.name+' ID:'+target.id+'\n'+lvl.name+' (Level '+parsed.level+') until '+until); }catch(e){}
+      try{ const chatId=parseInt(target.id)||target.user_id; if(chatId) await ctx.telegram.sendMessage(chatId, 'Your '+lvl.name+' is ACTIVE until '+until+'!'); }catch(e){ console.log('Web user - VIP approved in DB only'); }
+      return;
+    }
+    if(data.indexOf('reject_vip_')===0){
+      const userId = data.replace('reject_vip_','');
+      const target = findUserByAnyId(userId);
+      const req = vipRequests.slice().reverse().find(function(r){ return String(r.user_id)===String(userId) || String(r.userKey)===String(userId); }); if(req) req.status='rejected'; saveDb();
+      try{ await ctx.answerCbQuery('Declined'); }catch(e){}
+      try{ await ctx.editMessageText('DECLINED - VIP\n\n'+(target && target.name || '')+' ID:'+userId+'\nReason: No payment found in Capitec '+TOPUP_ACCOUNT); }catch(e){}
+      try{ const chatId=parseInt(userId); if(chatId) await ctx.telegram.sendMessage(chatId, 'Your VIP request was declined. No payment found in Capitec '+TOPUP_ACCOUNT+'.'); }catch(e){}
+      return;
     }
     if(data.indexOf('approve_topup_')===0){
       const parsed = parseTopupCallback(data, 'approve_topup_');
       const userId = parsed.userId; const packageId = parsed.packageId;
-      const target=await getUser(userId); const pkg=ALL_BUY_PACKAGES.find(function(p){ return p.id===packageId; });
+      const target=findUserByAnyId(userId); const pkg=ALL_BUY_PACKAGES.find(function(p){ return p.id===packageId; });
       if(!target||!pkg){ try{ await ctx.answerCbQuery('User or package not found: '+userId+' / '+packageId); }catch(e){} return; }
       const giveCoins = (target.pendingTopup && target.pendingTopup.coins) || pkg.coins || 0;
       await updateUser(target.id, {coins:(target.coins||0)+giveCoins, pendingTopup:null});
@@ -633,7 +676,7 @@ if(bot){
     }
     if(data.indexOf('reject_topup_')===0){
       const userId = data.replace('reject_topup_','');
-      const target=await getUser(userId);
+      const target=findUserByAnyId(userId);
       if(target) await updateUser(target.id, {pendingTopup:null});
       try{ await ctx.answerCbQuery('Rejected'); }catch(e){}
       try{ await ctx.editMessageText('REJECTED - TOPUP\n\n'+(target && target.name || '')+' ID:'+userId+'\nReason: No payment found in Capitec '+TOPUP_ACCOUNT); }catch(e){}
@@ -646,7 +689,7 @@ if(bot){
       saveDb();
       try{ await ctx.answerCbQuery('Marked as Paid'); }catch(e){}
       try{ await ctx.editMessageText((ctx.callbackQuery.message && ctx.callbackQuery.message.text || 'Withdraw') + '\n\nPAID - Admin confirmed'); }catch(e){}
-      const target=await getUser(userId); if(target) await updateUser(target.id, {pendingWithdraw:null});
+      const target=findUserByAnyId(userId); if(target) await updateUser(target.id, {pendingWithdraw:null});
       try{ const chatId=parseInt(userId); if(chatId) await ctx.telegram.sendMessage(chatId, 'Your withdraw has been PAID!'); }catch(e){}
       return;
     }
@@ -654,7 +697,7 @@ if(bot){
       const userId = data.replace('reject_withdraw_','');
       for(let i=withdrawals.length-1;i>=0;i--){ if(String(withdrawals[i].user_id)===String(userId) || String(withdrawals[i].userKey)===String(userId)){ if(withdrawals[i].status==='pending'){ withdrawals[i].status='rejected'; break; } } }
       saveDb();
-      const target=await getUser(userId);
+      const target=findUserByAnyId(userId);
       if(target && target.pendingWithdraw){
         const refundCash = target.pendingWithdraw.amountCash || 0;
         if(refundCash>0) await updateUser(target.id, {balance: parseFloat(((target.balance||0)+refundCash).toFixed(2)), pendingWithdraw:null});
