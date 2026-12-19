@@ -43,22 +43,35 @@ function openOfferWall(){ if(window.gigaOfferWallSDK){ window.gigaOfferWallSDK.o
 function closeOfferWall(){ if(window.gigaOfferWallSDK) window.gigaOfferWallSDK.close(); }
 async function checkOffers(){ if(!window.gigaOfferWallSDK) return alert('Offerwall still loading...'); try{ var offers = await window.gigaOfferWallSDK.getOffers(); alert('Offers - Available: ' + offers.available + ' | Active: ' + offers.active); }catch(e){ alert('Could not fetch offers: ' + e.message); } }
 async function checkPendingRewards(){ if(!window.gigaOfferWallSDK) return; try{ var pending = await window.gigaOfferWallSDK.pending(); if(pending && pending.length){ try{ await tryOnclickA(); }catch(e){} alert('You have ' + pending.length + ' pending rewards! Claiming...'); for(var r of pending){ await creditUserReward(r.userId, r.amount, r.rewardId, r.hash); await window.gigaOfferWallSDK.confirmReward(r.rewardId, r.hash); } } else { alert('No pending rewards.'); } }catch(e){ console.log(e); } }
-async function triggerAdNetworks(){
-  adClickCount++;
-  var statusEl = document.getElementById('adStatus');
-  if(statusEl) statusEl.innerText = 'Ad 1 of 2 playing... please watch full ad';
-  var ok1 = await tryOnclickA();
-  if(!ok1) ok1 = await tryGiga();
-  await new Promise(function(r){ setTimeout(r, 800); });
-  if(statusEl) statusEl.innerText = 'Ad 2 of 2 playing... please watch full ad';
+async function tryGiga(){
+  try{
+    if(typeof window.showGiga!=='function'){ console.log('showGiga NOT loaded'); return false; }
+    await window.showGiga();
+    return true;
+  }catch(e){ console.log('Giga failed / no fill:', e && e.message || e); return false; }
+}
+async function tryOnclickA(){
+  try{
+    if(onclickaShow){ await onclickaShow(); return true; }
+    if(window.show){ await window.show(); return true; }
+    return false;
+  }catch(e){ console.log('OnclickA failed:', e && e.message || e); return false; }
+}
+window.playCashFreeAd = async function(){
+  var s=document.getElementById('adStatus');
+  if(s) s.innerText='Ad 1 of 2 - Giga loading...';
+  var ok1 = await tryGiga();
+  if(!ok1) ok1 = await tryOnclickA();
+  if(!ok1){ if(s) s.innerText='❌ No ad available - try again in 30 sec'; return false; }
+  await new Promise(function(r){ setTimeout(r, 500); });
+  if(s) s.innerText='Ad 2 of 2 - Giga loading...';
   var ok2 = await tryGiga();
   if(!ok2) ok2 = await tryOnclickA();
-  if(statusEl) statusEl.innerText = '2 Ads done — crediting your reward...';
+  if(!ok2){ if(s) s.innerText='⚠️ Only 1 ad played - tap again for 2nd'; return false; }
+  if(s) s.innerText='✅ 2 Ads done - crediting...';
   return true;
-}
-async function tryOnclickA(){ try{ if(onclickaShow){ await onclickaShow(); return true; } if(window.show){ await window.show(); return true; } return false; }catch(e){ return false; } }
-async function tryGiga(){ return await tryOnclickA(); }
-window.playCashFreeAd = async function(){ try{ await triggerAdNetworks(); return true; }catch(e){ return false; } };
+};
+async function triggerAdNetworks(){ return await window.playCashFreeAd(); }
 document.addEventListener('DOMContentLoaded', function(){ var btn = document.getElementById('rewards-button'); if(btn) btn.addEventListener('click', openOfferWall); });
 </script>
 <style>*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#0a0a0a;color:#fff;padding-bottom:110px}.top{background:#111;color:#fff;padding:14px 14px 18px;border-radius:0 0 20px 20px;position:sticky;top:0;z-index:10}.top h1{margin:0;font-size:22px}.top p{margin:2px 0;font-size:13px;color:#aaa}.balcard{background:#1a1a1a;border:1px solid #333;border-radius:16px;margin:12px;padding:16px;text-align:center}.balcard b{font-size:38px;color:#FFD700}.card{background:#1a1a1a;border:1px solid #333;border-radius:16px;margin:12px;padding:14px}.bigbtn{width:100%;padding:14px;border:0;border-radius:12px;background:#FFD700;color:#000;font-weight:900;font-size:16px;cursor:pointer;margin:6px 0}.btn2{background:#222;color:#fff;border:1px solid #333}.btn3{background:#00a651;color:#fff}.btnP{background:#9c27b0;color:#fff}.small{font-size:12px;color:#aaa;line-height:1.5}.hidden{display:none!important}.tabs{display:flex;gap:6px;margin:8px 12px;flex-wrap:wrap;position:sticky;top:0;background:#0a0a0a;padding:6px 0;z-index:9}.tab{flex:1;min-width:60px;padding:10px;border:0;border-radius:12px;background:#222;color:#fff;font-weight:900;cursor:pointer;font-size:12px}.tab.active{background:#FFD700;color:#000}.q{font-size:18px;font-weight:800;margin:12px 0}.opt{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #333;background:#222;color:#fff;text-align:left;cursor:pointer}.opt.correct{background:#00a651}.opt.wrong{background:#e53935}.task{background:#222;padding:10px;border-radius:10px;margin-top:8px;display:flex;justify-content:space-between;align-items:center}.task button{background:#FFD700;border:none;padding:8px 12px;border-radius:8px;font-weight:bold}.live{font-size:11px;color:#00ff88;text-align:center}.offerbox{background:linear-gradient(135deg,#7b2fff,#00c6ff);border-radius:16px;padding:14px;margin:12px;color:#fff}.vipcard{background:#222;border:1px solid #FFD700;border-radius:12px;padding:12px;margin-top:8px}.progress{height:10px;background:#333;border-radius:10px;overflow:hidden;margin-top:8px}.progress div{height:100%;background:#FFD700}input,select{width:100%;padding:12px;border-radius:10px;border:1px solid #333;background:#222;color:#fff;margin:6px 0}.checkin{display:flex;gap:6px;overflow-x:auto}.day{min-width:62px;text-align:center;background:#222;border-radius:12px;padding:10px 6px}.day.done{background:#FFD700;color:#000}.spinbox{width:180px;height:180px;border-radius:50%;background:conic-gradient(#FFD700 0 60deg,#111 60deg 120deg,#00a651 120deg 180deg,#ff5722 180deg 240deg,#9c27b0 240deg 300deg,#00c6ff 300deg 360deg);margin:12px auto;display:flex;align-items:center;justify-content:center}.spinbox b{background:#fff;color:#000;border-radius:50%;width:80px;height:80px;display:flex;align-items:center;justify-content:center;font-size:22px}.taskicon{width:38px;height:38px;border-radius:50%;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}.ytbtn{background:#222;color:#fff;border:1px solid #333;padding:8px 12px;border-radius:8px;cursor:pointer}.ytbtn.active{background:#FFD700;color:#000;border:none;font-weight:bold}.ytcard{display:flex;gap:10px;margin:8px 0;background:#222;padding:8px;border-radius:10px;cursor:pointer}.ytcard img{width:110px;border-radius:8px;object-fit:cover}.modal{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;display:flex;flex-direction:column}.modal.hidden{display:none!important}.modal-head{display:flex;justify-content:space-between;align-items:center;padding:12px;background:#111}.modal-head button{background:#FFD700;border:none;padding:8px 14px;border-radius:8px;font-weight:bold}.modal iframe{flex:1;width:100%;border:none;background:#000}</style></head><body>
@@ -72,7 +85,6 @@ document.addEventListener('DOMContentLoaded', function(){ var btn = document.get
 <div class="card"><h3>🎬 Watch Ads - Tasks</h3><p id="adStatus" style="text-align:center;color:#0f0">Ad status: Ready</p><button class="bigbtn btn3" id="watchBtn" onclick="doWatchAd()">▶️ WATCH 2 ADS & EARN</button><div style="margin-top:10px;background:#222;padding:10px;border-radius:10px"><b id="dailyLabel">Tasks Today: 0 / 10</b><div class="progress"><div id="dailyBar" style="width:0%"></div></div><p class="small" id="clickLeftLabel">Tasks Today</p></div><button class="bigbtn" id="dailyBtn" onclick="claimDailyWithAd()">CLAIM DAILY</button></div>
 <div class="card"><h3>📅 Daily Check-in</h3><div class="checkin" id="checkinRow"></div><button class="bigbtn" onclick="claimCheckin()">CLAIM TODAY - CHECK-IN</button><p class="small">Day 1: 5 • Day 2: 10 • Day 3: 15 • Day 4: 20 • Day 5: 30 • Day 6: 50 • Day 7: 100 Coins</p></div>
 <div class="card"><b id="ytTitle">🔥 TRENDING ON YOUTUBE - SA</b><p style="font-size:11px;color:#00ff88">▶️ Videos play INSIDE this Mini App - no redirect</p><div style="display:flex;gap:8px;margin:8px 0"><button id="ytTrendingBtn" class="ytbtn active" onclick="loadVideos('trending')">Trending</button><button id="ytMusicBtn" class="ytbtn" onclick="loadVideos('music')">Music</button><input id="ytSearch" placeholder="Search Amapiano..." style="flex:1;margin:0"><button onclick="searchVideos()" style="background:#FFD700;border:none;padding:8px 12px;border-radius:8px">🔍</button></div><div id="ytList">Loading videos...</div></div>
-<div class="card"><h3>🧠 Quiz - Earn Coins</h3><p class="small">Answer Correct = +2 Coins. 5 Questions per Round.</p><button class="bigbtn btn2" onclick="showTab('quiz',document.querySelectorAll('.tab')[1])">🧠 START QUIZ - OPEN QUIZ</button><button class="bigbtn" onclick="showTab('tasks',document.querySelectorAll('.tab')[2])">📋 OPEN TASKS - EARN MORE</button></div>
 <div class="card"><h3>🏆 TOP 10 - Leaderboard</h3><div id="leaderboardList">Loading...</div></div>
 <div class="card" id="installCard"><button class="bigbtn" id="installBtn" onclick="installApp()">📲 INSTALL APP</button><p class="small" id="installMsg" style="text-align:center">Tap to install ShayaWatchAll on your phone - no Play Store needed.</p></div>
 <div class="card"><h3>How It Works</h3><p class="small">1. Tasks / Quiz / Offers / Spin = Coins<br>2. 1 Task = 5 Coins (Watch Ad)<br>3. Quiz Correct = +2 Coins<br>4. Spin = Up to 50 Coins<br>5. Min Withdraw - 20,000 Coins = R50 / $5<br>6. Invite = +50 Coins + 10% forever<br>7. 18+ - Play Responsibly</p></div>
