@@ -18,7 +18,6 @@ var ONCLICKA_SPOT_ID = "472254";
 var ONCLICKA_BANNER_SPOT = "6157108";
 var GIGA_APP_ID = "9114";
 var GIGA_OFFERWALL_PROJECT_ID = "9114";
-// ✅ YOUTARGET — Direct Link (backup watch ad) + Banner (backup banner)
 var YOUTARGET_DIRECT_LINK = "https://clck1.tclcktlu.com/direct?id=cdff24658f214cfe8550dc465c3918a8&zone_id=1351";
 var YOUTARGET_PUBLISHER_ID = "90b27f0799f441c496ecfb6c3e1185b1";
 var adClickCount = 0;
@@ -53,7 +52,6 @@ async function tryOnclickA(){
     return false;
   }catch(e){ console.log('OnclickA failed:', e && e.message || e); return false; }
 }
-// ✅ GIGA = OFFERWALL ONLY — NOT used for watch ads anymore. Do NOT call tryGigaAd() in playSingleAd / playCashFreeAd.
 async function tryGigaAd(){
   try{
     var sdk = window.gigaOfferWallSDK;
@@ -61,7 +59,7 @@ async function tryGigaAd(){
     return false;
   }catch(e){ console.log('Giga offerwall failed:', e && e.message || e); return false; }
 }
-// ✅ YOUTARGET BACKUP — Direct Link. OnclickA fails -> YouTarget opens. 10 sec timer, then counts as watched.
+// ✅ YOUTARGET BACKUP — MUST BE WATCHED: 10 sec timer + confirm. 403 / blank = NO coins.
 async function tryYouTargetAd(){
   try{
     if(!YOUTARGET_DIRECT_LINK) return false;
@@ -72,10 +70,10 @@ async function tryYouTargetAd(){
       else window.open(YOUTARGET_DIRECT_LINK,'_blank');
     }catch(e){ window.open(YOUTARGET_DIRECT_LINK,'_blank'); }
     for(var i=10;i>0;i--){ if(s) s.innerText='YouTarget ad... '+i+'s left — keep tab open'; await new Promise(function(r){ setTimeout(r,1000); }); }
-    return true;
+    var seen = confirm('Did the YouTarget ad LOAD and you watched it?\n\nTap OK if YES = you get Coins\nTap Cancel if you saw 403 / blank / error = NO coins, try again');
+    return seen ? true : false;
   }catch(e){ console.log('YouTarget ad failed:', e && e.message || e); return false; }
 }
-// ✅ AD CHAIN: OnclickA Instream -> YouTarget Direct Link. Giga NOT in chain (Offerwall only).
 window.playSingleAd = async function(){
   var s=document.getElementById('adStatus');
   if(s) s.innerText='Ad loading... OnclickA...';
@@ -199,7 +197,6 @@ function timeoutAnswer(){var all=document.querySelectorAll('.opt');for(var i=0;i
 async function endRound(){playing=false;clearInterval(timer);document.getElementById('quizArea').classList.add('hidden');document.getElementById('roundEnd').classList.remove('hidden');document.getElementById('roundResult').innerText='Round '+roundNum+' Done! Correct: '+roundCorrect+' - Coins: '+coins;document.getElementById('startBtn').innerText='🧠 START QUIZ - PRESS ONCE';saveLocal();}
 async function onNextQuestion(){var nb=document.getElementById('nextQBtn');if(nb){nb.disabled=true;nb.innerText='⏳ Ad...';}timerPaused=true;clearInterval(timer);var ok=await window.playSingleAd();if(!ok){if(nb){nb.disabled=false;nb.innerText='➡️ NEXT QUESTION - Tap Again';}alert('Ad failed. Tap again.');timerPaused=false;return;}if(nb){nb.disabled=false;nb.innerText='➡️ NEXT QUESTION';nb.classList.add('hidden');}timerPaused=false;qInRound++;saveLocal();if(qInRound>=5)endRound();else showQuestionAuto();}
 async function doWatchAd(){var btn=document.getElementById('watchBtn');if(btn){btn.disabled=true;btn.innerText='⏳ Ad...';}document.getElementById('adStatus').innerText='Loading...';var ok=await window.playCashFreeAd();if(!ok){document.getElementById('adStatus').innerText='❌ Try again.';if(btn){btn.disabled=false;btn.innerText='▶️ WATCH 2 ADS & EARN';}return;}try{var res=await fetch('/api/watch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId,adCount:2,source:'task'})});var d=await res.json();if(d.success){await loadUser();document.getElementById('adStatus').innerText='✅ Done! Tasks: '+d.dailyAds+'/'+d.dailyLimit;}else document.getElementById('adStatus').innerText=d.error;}catch(e){document.getElementById('adStatus').innerText='✅ Done!';}if(btn){btn.disabled=false;btn.innerText='▶️ WATCH 2 ADS & EARN';}}
-// ✅ AD BEFORE CLAIM DAILY: claimDaily now plays 1 ad first (was no ad)
 async function claimDaily(){var ok=await window.playSingleAd();if(!ok){alert('Ad did not play. Tap again to claim Daily.');return;}try{var r=await fetch('/api/daily',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId})});var d=await r.json();alert(d.success?'Daily claimed!':d.error);loadUser();}catch(e){alert('Daily (offline)');}}
 async function claimDailyWithAd(){await doWatchAd();try{var r=await fetch('/api/daily',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId})});var d=await r.json();alert(d.success?'Daily claimed! +20 Coins!':d.error);await loadUser();}catch(e){alert('Daily failed, try again');}}
 async function loadLeaderboard(){try{var r=await fetch('/api/leaderboard?user_id='+encodeURIComponent(userId));var d=await r.json();var rows=Array.isArray(d)?d:(d&&d.leaderboard?d.leaderboard:(d&&d.data?d.data:[]));var seen={};var clean=[];rows.forEach(function(rr){if(!rr||typeof rr!=='object')return;var u=rr.user||rr;var id=String(rr.user_id||rr.id||rr.userId||u.user_id||u.id||'');if(!id||seen[id])return;seen[id]=1;var nm=u.name||u.username||u.displayName||u.display_name||u.first_name||rr.name||rr.username||rr.displayName||rr.display_name||rr.first_name||'';if(u.first_name||u.last_name)nm=((u.first_name||'')+' '+(u.last_name||'')).trim();if(!nm||nm==='undefined'||nm==='null')nm='Player '+id.slice(-4);var c=parseInt(rr.coins||rr.points||rr.totalCoins||rr.total_coins||rr.balance||u.coins||u.points||0);if(isNaN(c))c=0;clean.push({id:id,name:String(nm).slice(0,20),coins:c});});clean.sort(function(a,b){if(b.coins!==a.coins)return b.coins-a.coins;return a.id.localeCompare(b.id);});var html=clean.slice(0,10).map(function(rr,idx){return '<div class="task"><span>'+(idx+1)+'. '+rr.name+(idx===0?' 👑':'')+'</span><b>'+rr.coins+' Coins</b></div>';}).join('');var el=document.getElementById('leaderboardList');if(el)el.innerHTML=html||'<p class="small">No players yet - Be first!</p>';}catch(e){var el2=document.getElementById('leaderboardList');if(el2)el2.innerHTML='<p class="small">Leaderboard offline - tap Home again to retry.</p>';}}
@@ -230,7 +227,6 @@ document.addEventListener('DOMContentLoaded', function(){ var m=document.getElem
 (async function(){askNameIfNeeded();await tryLinkAccounts();detectRegionByIP();loadUser();})();
 </script>
 <div id="onclicka-banner-box" style="margin:12px;background:#111;border-radius:12px;padding:10px;text-align:center;min-height:90px"><span class="small">Ad</span><div id="onclicka-banner-6157108"></div></div>
-<!-- ✅ YOUTARGET BANNER — backup banner, shows together with OnclickA Inpage banner -->
 <div id="youtarget-banner-box" style="margin:12px;background:#111;border-radius:12px;padding:10px;text-align:center;min-height:90px"><span class="small">Ad</span><div id="ytrgt-90b27f0799f441c496ecfb6c3e1185b1"></div></div>
 <script>
 (function(){
