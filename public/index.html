@@ -18,6 +18,9 @@ var ONCLICKA_SPOT_ID = "472254";
 var ONCLICKA_BANNER_SPOT = "6157108";
 var GIGA_APP_ID = "9114";
 var GIGA_OFFERWALL_PROJECT_ID = "9114";
+// ✅ YOUTARGET — Direct Link (backup watch ad) + Banner (backup banner)
+var YOUTARGET_DIRECT_LINK = "https://clck1.tclcktlu.com/direct?id=cdff24658f214cfe8550dc465c3918a8&zone_id=1351";
+var YOUTARGET_PUBLISHER_ID = "90b27f0799f441c496ecfb6c3e1185b1";
 var adClickCount = 0;
 var onclickaShow = null;
 var gigaOfferWallSDK = null;
@@ -50,20 +53,34 @@ async function tryOnclickA(){
     return false;
   }catch(e){ console.log('OnclickA failed:', e && e.message || e); return false; }
 }
+// ✅ GIGA = OFFERWALL ONLY — NOT used for watch ads anymore. Do NOT call tryGigaAd() in playSingleAd / playCashFreeAd.
 async function tryGigaAd(){
   try{
     var sdk = window.gigaOfferWallSDK;
-    if(sdk && typeof sdk.showRewardedAd==='function'){ await sdk.showRewardedAd(); return true; }
-    if(sdk && typeof sdk.showAd==='function'){ await sdk.showAd(); return true; }
     if(sdk){ sdk.open(); return true; }
     return false;
-  }catch(e){ console.log('Giga ad failed:', e && e.message || e); return false; }
+  }catch(e){ console.log('Giga offerwall failed:', e && e.message || e); return false; }
 }
+// ✅ YOUTARGET BACKUP — Direct Link. OnclickA fails -> YouTarget opens. 10 sec timer, then counts as watched.
+async function tryYouTargetAd(){
+  try{
+    if(!YOUTARGET_DIRECT_LINK) return false;
+    var s=document.getElementById('adStatus');
+    if(s) s.innerText='YouTarget backup ad opening... Watch 10 sec...';
+    try{
+      if(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.openLink) window.Telegram.WebApp.openLink(YOUTARGET_DIRECT_LINK);
+      else window.open(YOUTARGET_DIRECT_LINK,'_blank');
+    }catch(e){ window.open(YOUTARGET_DIRECT_LINK,'_blank'); }
+    for(var i=10;i>0;i--){ if(s) s.innerText='YouTarget ad... '+i+'s left — keep tab open'; await new Promise(function(r){ setTimeout(r,1000); }); }
+    return true;
+  }catch(e){ console.log('YouTarget ad failed:', e && e.message || e); return false; }
+}
+// ✅ AD CHAIN: OnclickA Instream -> YouTarget Direct Link. Giga NOT in chain (Offerwall only).
 window.playSingleAd = async function(){
   var s=document.getElementById('adStatus');
   if(s) s.innerText='Ad loading... OnclickA...';
   var ok = await tryOnclickA();
-  if(!ok){ if(s) s.innerText='OnclickA no ad - trying Giga...'; ok = await tryGigaAd(); }
+  if(!ok){ if(s) s.innerText='OnclickA no ad - trying YouTarget...'; ok = await tryYouTargetAd(); }
   if(!ok){ if(s) s.innerText='❌ No ad available - try again in 30 sec'; return false; }
   if(s) s.innerText='✅ Ad done!';
   return true;
@@ -71,12 +88,12 @@ window.playSingleAd = async function(){
 window.playCashFreeAd = async function(){
   var s=document.getElementById('adStatus');
   if(s) s.innerText='Ad 1 of 2 - OnclickA loading...';
-  var ok1 = await tryOnclickA(); if(!ok1) ok1 = await tryGigaAd();
+  var ok1 = await tryOnclickA(); if(!ok1) ok1 = await tryYouTargetAd();
   if(!ok1){ if(s) s.innerText='❌ No ad available - try again in 30 sec'; return false; }
   if(s) s.innerText='✅ Ad 1 done! Loading Ad 2 in 3 sec...';
   await new Promise(function(r){ setTimeout(r, 3000); });
-  if(s) s.innerText='Ad 2 of 2 - OnclickA / Giga loading...';
-  var ok2 = await tryOnclickA(); if(!ok2) ok2 = await tryGigaAd();
+  if(s) s.innerText='Ad 2 of 2 - OnclickA / YouTarget loading...';
+  var ok2 = await tryOnclickA(); if(!ok2) ok2 = await tryYouTargetAd();
   if(!ok2){ if(s) s.innerText='⚠️ Only 1 ad played - tap again for 2nd'; return false; }
   if(s) s.innerText='✅ 2 Ads done - crediting...';
   return true;
@@ -124,17 +141,12 @@ var tg=window.Telegram?window.Telegram.WebApp:null;if(tg){tg.ready();tg.expand()
 var userId=localStorage.getItem('shayawatchall_id');var user_id=userId;var browser_id=userId;
 if(!userId){userId='watch_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);localStorage.setItem('shayawatchall_id',userId);user_id=userId;browser_id=userId;}
 var WATCH_COINS=5,QUIZ_COINS=2,CHECKIN=[5,10,15,20,30,50,100];
-// ✅ OPTION B ONLY: VIP = +10 Ads/Day only, Coins stay 5, Cap 20 Tasks/Day, VIP 30 Days
-// Coins given = Price x 0.30 / 0.0025 = Price x 120 (SA) — user gets 30% value, you keep 70%
 var VIP_PRICES_R=[0,29,49,79,99,149,199,249,299,399,499,599,699,799,999,1199,1399,1599,1799,1999];
 var VIP_PRICES_USD=[0,2,3,5,6,9,12,15,18,22,28,33,39,44,55,66,77,88,99,110];
 var VIP_NAMES=['Free','Starter','Bronze','Bronze+','Silver','Silver+','Gold','Gold+','Platinum','Platinum+','Diamond','Diamond+','Ruby','Ruby+','Emerald','Emerald+','Sapphire','Sapphire+','Master','KING'];
 function vipCoinsFor(l){l=Math.max(1,Math.min(20,parseInt(l)||1));return Math.round(VIP_PRICES_R[l-1]*120);}
-// ✅ OPTION B: Coins / Task = 5 for ALL levels (was 5 x Level)
 function vipTaskCoins(l){return 5;}
-// ✅ OPTION B: Ads/Day = 10 x Level, capped at 20 (was 10 x Level up to 200) — L1:10, L2:20, L3+:20
 function vipAdLimit(l){l=Math.max(1,Math.min(20,parseInt(l)||1));return Math.min(20,10*l);}
-// ✅ OPTION B: VIP 30-day expiry flag — set on new purchase, Trial = 1 day. Expired -> back to L1.
 function vipExpiry(){var v=null;try{if(user && (user.vipExpiresAt||user.vip_expiry||user.vipExpiry)) v=new Date(user.vipExpiresAt||user.vip_expiry||user.vipExpiry).getTime();}catch(e){}if(!v){try{var s=localStorage.getItem('watch_vip_expiry_'+userId);if(s) v=parseInt(s);}catch(e){}}return v||0;}
 function vipDaysLeft(){var e=vipExpiry();if(!e) return -1;return Math.max(0,Math.ceil((e-Date.now())/86400000));}
 function setVipExpiry(days){try{localStorage.setItem('watch_vip_expiry_'+userId,String(Date.now()+days*86400000));}catch(e){}}
@@ -187,14 +199,14 @@ function timeoutAnswer(){var all=document.querySelectorAll('.opt');for(var i=0;i
 async function endRound(){playing=false;clearInterval(timer);document.getElementById('quizArea').classList.add('hidden');document.getElementById('roundEnd').classList.remove('hidden');document.getElementById('roundResult').innerText='Round '+roundNum+' Done! Correct: '+roundCorrect+' - Coins: '+coins;document.getElementById('startBtn').innerText='🧠 START QUIZ - PRESS ONCE';saveLocal();}
 async function onNextQuestion(){var nb=document.getElementById('nextQBtn');if(nb){nb.disabled=true;nb.innerText='⏳ Ad...';}timerPaused=true;clearInterval(timer);var ok=await window.playSingleAd();if(!ok){if(nb){nb.disabled=false;nb.innerText='➡️ NEXT QUESTION - Tap Again';}alert('Ad failed. Tap again.');timerPaused=false;return;}if(nb){nb.disabled=false;nb.innerText='➡️ NEXT QUESTION';nb.classList.add('hidden');}timerPaused=false;qInRound++;saveLocal();if(qInRound>=5)endRound();else showQuestionAuto();}
 async function doWatchAd(){var btn=document.getElementById('watchBtn');if(btn){btn.disabled=true;btn.innerText='⏳ Ad...';}document.getElementById('adStatus').innerText='Loading...';var ok=await window.playCashFreeAd();if(!ok){document.getElementById('adStatus').innerText='❌ Try again.';if(btn){btn.disabled=false;btn.innerText='▶️ WATCH 2 ADS & EARN';}return;}try{var res=await fetch('/api/watch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId,adCount:2,source:'task'})});var d=await res.json();if(d.success){await loadUser();document.getElementById('adStatus').innerText='✅ Done! Tasks: '+d.dailyAds+'/'+d.dailyLimit;}else document.getElementById('adStatus').innerText=d.error;}catch(e){document.getElementById('adStatus').innerText='✅ Done!';}if(btn){btn.disabled=false;btn.innerText='▶️ WATCH 2 ADS & EARN';}}
-async function claimDaily(){try{var r=await fetch('/api/daily',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId})});var d=await r.json();alert(d.success?'Daily claimed!':d.error);loadUser();}catch(e){alert('Daily (offline)');}}
+// ✅ AD BEFORE CLAIM DAILY: claimDaily now plays 1 ad first (was no ad)
+async function claimDaily(){var ok=await window.playSingleAd();if(!ok){alert('Ad did not play. Tap again to claim Daily.');return;}try{var r=await fetch('/api/daily',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId})});var d=await r.json();alert(d.success?'Daily claimed!':d.error);loadUser();}catch(e){alert('Daily (offline)');}}
 async function claimDailyWithAd(){await doWatchAd();try{var r=await fetch('/api/daily',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId})});var d=await r.json();alert(d.success?'Daily claimed! +20 Coins!':d.error);await loadUser();}catch(e){alert('Daily failed, try again');}}
 async function loadLeaderboard(){try{var r=await fetch('/api/leaderboard?user_id='+encodeURIComponent(userId));var d=await r.json();var rows=Array.isArray(d)?d:(d&&d.leaderboard?d.leaderboard:(d&&d.data?d.data:[]));var seen={};var clean=[];rows.forEach(function(rr){if(!rr||typeof rr!=='object')return;var u=rr.user||rr;var id=String(rr.user_id||rr.id||rr.userId||u.user_id||u.id||'');if(!id||seen[id])return;seen[id]=1;var nm=u.name||u.username||u.displayName||u.display_name||u.first_name||rr.name||rr.username||rr.displayName||rr.display_name||rr.first_name||'';if(u.first_name||u.last_name)nm=((u.first_name||'')+' '+(u.last_name||'')).trim();if(!nm||nm==='undefined'||nm==='null')nm='Player '+id.slice(-4);var c=parseInt(rr.coins||rr.points||rr.totalCoins||rr.total_coins||rr.balance||u.coins||u.points||0);if(isNaN(c))c=0;clean.push({id:id,name:String(nm).slice(0,20),coins:c});});clean.sort(function(a,b){if(b.coins!==a.coins)return b.coins-a.coins;return a.id.localeCompare(b.id);});var html=clean.slice(0,10).map(function(rr,idx){return '<div class="task"><span>'+(idx+1)+'. '+rr.name+(idx===0?' 👑':'')+'</span><b>'+rr.coins+' Coins</b></div>';}).join('');var el=document.getElementById('leaderboardList');if(el)el.innerHTML=html||'<p class="small">No players yet - Be first!</p>';}catch(e){var el2=document.getElementById('leaderboardList');if(el2)el2.innerHTML='<p class="small">Leaderboard offline - tap Home again to retry.</p>';}}
 async function convertCoins(){try{var r=await fetch('/api/convert',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId})});var d=await r.json();alert(d.success?'SUCCESS +'+(userRegion==='USA'?'$':'R')+d.converted+' Cash!':d.error);loadUser();}catch(e){alert('Convert needs server');}}
 async function requestTopup(){var proof=document.getElementById('proofInput').value.trim();if(!proof){alert('Paste EFT ref / Tx Hash');return;}var pkg=document.getElementById('topupPkg').value;var method=document.getElementById('topupMethod').value;var r=await fetch('/api/verify-topup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:method,txHash:proof,packageId:pkg})});var v=await r.json();if(!v.valid){alert('Topup Failed:\n'+v.error);return;}var r2=await fetch('/api/vip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId,action:'topup_request',packageId:pkg,proof:proof,verified:v})});var d=await r2.json();alert('Verified!\n'+v.details+'\n\n'+d.msg);}
 async function requestWithdraw(){var method=document.getElementById('withdrawMethod').value;var wallet=document.getElementById('walletInput').value.trim();if(!wallet){alert('Enter wallet');return;}if(!user || (user.balance||0) < 50){alert('Convert Coins to Cash first! Need R50 / $5 Cash Balance. You have R'+(user?user.balance:0)+' Cash + '+coins+' Coins. Tap Convert first.');return;}document.getElementById('withdrawStatus').innerText='Verifying...';var r=await fetch('/api/verify-wallet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:method,wallet:wallet,direction:'withdraw'})});var d=await r.json();if(!d.valid){document.getElementById('withdrawStatus').innerText='ERROR '+d.error;alert(d.error);return;}var r2=await fetch('/api/withdraw',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId,method:method,wallet:wallet,detail:wallet,amount:50,verified:d})});var d2=await r2.json();document.getElementById('withdrawStatus').innerText=d2.success?'Verified + Sent!':(d2.error||'Failed');if(d2.success){loadUser();}}
 async function requestVipUpgrade(){var lvl=document.getElementById('vipLevelSelect').value;var method=document.getElementById('vipPayMethod').value;var proof=document.getElementById('vipProofInput').value.trim();if(method.indexOf('Coins')>=0){var r=await fetch('/api/vip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId,action:'levelup',targetLevel:parseInt(lvl),payWith:'coins'})});var dd=await r.json();document.getElementById('vipStatus').innerText=dd.msg;alert(dd.msg);loadUser();return;}if(!proof){alert('Type ANY reference');return;}var r2=await fetch('/api/vip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId,action:'upgrade_request',targetLevel:parseInt(lvl),payMethod:method,proof:proof})});var d=await r2.json();document.getElementById('vipStatus').innerText='Verified + Sent! '+d.msg;alert('Verified!\nSent to Admin for manual VIP check.');}
-// ✅ OPTION B: VIP expiry set here too - upgrade = 30 days
 async function buyVipTrial(){if(!confirm('VIP Trial 1 Day = 20 Coins?'))return;try{var r=await fetch('/api/vip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId,action:'trial',payWith:'coins'})});var d=await r.json();if(d.msg && d.msg.toLowerCase().indexOf('fail')<0 && d.msg.toLowerCase().indexOf('error')<0) setVipExpiry(1);alert(d.msg);loadUser();}catch(e){alert('Trial needs server');}}
 async function loadVipPlans(){try{var r=await fetch('/api/vip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId,action:'info'})});var d=await r.json();if(!d.levels)throw new Error('no');var html='';for(var i=1;i<=20;i++){var lv=d.levels[i];var isCur=i===(d.level||1);html+='<div class="vipcard"><b>'+i+'. '+VIP_NAMES[i-1]+(isCur?' - YOU':'')+'</b><br><small>'+vipTaskCoins(i)+' Coins / Task - '+vipAdLimit(i)+'/day - Min R50 / $5</small><br><b>'+vipCoinsFor(i)+' Coins</b><br>'+(isCur?'<div style="background:#000;color:#FFD700;padding:8px;border-radius:8px;text-align:center">YOU ARE HERE'+(vipDaysLeft()>=0?' - '+vipDaysLeft()+' days left':'')+'</div>':'<button class="bigbtn btn2" onclick="buyVip('+i+')">Buy Level '+i+' - '+vipCoinsFor(i)+' Coins</button>')+'</div>';}document.getElementById('vipPlansList').innerHTML=html;}catch(e){var h2='';for(var j=1;j<=20;j++){h2+='<div class="vipcard"><b>'+j+'. '+VIP_NAMES[j-1]+'</b><br><small>'+vipTaskCoins(j)+' Coins / Task - '+vipAdLimit(j)+'/day</small><br><b>'+vipCoinsFor(j)+' Coins</b><br><button class="bigbtn btn2" onclick="buyVip('+j+')">Buy Level '+j+'</button></div>';}document.getElementById('vipPlansList').innerHTML=h2;}}
 async function buyVip(lvl){try{var r=await fetch('/api/vip',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:userId,action:'levelup',targetLevel:lvl,payWith:'coins'})});var d=await r.json();if(d.msg && d.msg.toLowerCase().indexOf('fail')<0 && d.msg.toLowerCase().indexOf('error')<0) setVipExpiry(30);alert(d.msg);loadUser();}catch(e){alert('Needs server');}}
@@ -218,6 +230,18 @@ document.addEventListener('DOMContentLoaded', function(){ var m=document.getElem
 (async function(){askNameIfNeeded();await tryLinkAccounts();detectRegionByIP();loadUser();})();
 </script>
 <div id="onclicka-banner-box" style="margin:12px;background:#111;border-radius:12px;padding:10px;text-align:center;min-height:90px"><span class="small">Ad</span><div id="onclicka-banner-6157108"></div></div>
+<!-- ✅ YOUTARGET BANNER — backup banner, shows together with OnclickA Inpage banner -->
+<div id="youtarget-banner-box" style="margin:12px;background:#111;border-radius:12px;padding:10px;text-align:center;min-height:90px"><span class="small">Ad</span><div id="ytrgt-90b27f0799f441c496ecfb6c3e1185b1"></div></div>
+<script>
+(function(){
+  setTimeout(function(){
+    try{
+      !function(w,d,s,o,f,js,fjs){w[o]=w[o]||function(){(w[o].q=w[o].q||[]).push(arguments)};w[o].q=w[o].q||[];js=d.createElement(s);fjs=d.getElementsByTagName(s)[0];js.async=1;js.src=f;fjs.parentNode.insertBefore(js,fjs)}(window,document,'script','ytrgt','https://static.servestatic.net/js/ytrgt.js');
+      ytrgt('hb:load', '#ytrgt-90b27f0799f441c496ecfb6c3e1185b1', {"endpoint": "https://collect.rtb.events/hb", "publisherId": "90b27f0799f441c496ecfb6c3e1185b1", "sizes": [[300, 250]], "tmax": 1000, "showAdMark": true});
+    }catch(e){ console.log('YouTarget banner load fail',e); }
+  },3500);
+})();
+</script>
 <script>
 (function(){
   setTimeout(function(){
