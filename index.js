@@ -2,7 +2,10 @@
 // Bot: @ShayaWatchAllBot | Giga 9114 + Offerwall 9114 + OnclickA 472254
 // MODEL LIKE SHAYAEARN / CASHFREEWORLD: Earn Coins ONLY -> Convert Coins to Cash -> Withdraw Cash
 // Watch 2 Ads = +5 Coins | Quiz +2 | Daily +20 | Checkin 5-100 | Spin 2-50 | Convert 1000 Coins = R2.50 / $0.25 | Min Withdraw 20,000 Coins = R50 / $5
-// Offerwall: User gets 50% in Coins, You keep 50% cash = PROFIT
+// Offerwall: User gets 30% in Coins, You keep 70% cash = PROFIT (was 50/50)
+// VIP OPTION B: 5 Coins / Task for ALL Levels • +10 Ads/Day per Level • Cap 20 Tasks/Day • VIP 30 Days • 70/30
+// VIP / Topup 70/30: Coins = Price x 120 (SA) — user gets 30% value, you keep 70%
+// Quiz 500 + Giga fallback are in frontend (index.html) — backend quiz-earn kept for compatibility
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -43,13 +46,19 @@ function giveLine(coins){ return coins ? coins+' Coins' : 'Nothing'; }
 const MIN_WITHDRAW_USA = 5;
 const LEVEL_NAMES = ['Free','Starter','Bronze','Bronze+','Silver','Silver+','Gold','Gold+','Platinum','Platinum+','Diamond','Diamond+','Ruby','Ruby+','Emerald','Emerald+','Sapphire','Sapphire+','Master','KING'];
 const LEVEL_STARS = [0,10,20,35,50,75,100,130,170,210,260,320,380,450,550,650,800,1000,1300,2000];
-const LEVEL_COINS = [0,100,200,350,500,750,1000,1300,1700,2100,2600,3200,3800,4500,5500,6500,8000,10000,13000,18000];
+// ✅ 70/30: VIP Coins = Price x 120 — VIP_PRICES_R x 120. You keep 70%, user gets 30% value.
+const VIP_PRICES_R = [0,29,49,79,99,149,199,249,299,399,499,599,699,799,999,1199,1399,1599,1799,1999];
+const LEVEL_COINS = VIP_PRICES_R.map(function(p){ return Math.round(p*120); });
 const LEVEL_QUIZ = [2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2];
-function levelAds(level){ return 10; }
+// ✅ OPTION B: Ads/Day = 10 x Level, capped at 20 — L1:10, L2+:20 (was 10 for all / 10 x Level up to 200)
+function levelAds(level){ return Math.min(20, 10 * Math.max(1, Math.min(20, parseInt(level||1)||1))); }
+function vipAdLimit(level){ return levelAds(level); }
+// ✅ OPTION B: Task Coins = 5 for ALL levels (was 5 x Level)
+function vipTaskCoins(){ return 5; }
 function levelMinCoins(level){ return 20000; }
 function levelMinRand(level){ return 50; }
 const LEVELS = {};
-for(let i=0;i<20;i++){ const lvl=i+1; LEVELS[lvl] = { name: LEVEL_NAMES[i], starsCost: LEVEL_STARS[i], coinsCost: LEVEL_COINS[i], adReward: 5, adCashSA: 0, adUSD: 0, withdrawMin: 20000, quizReward: 2, adLimit: 10, minWithdrawUSDT: 5, minWithdrawSA: 50, minWithdrawUSA: 5 }; }
+for(let i=0;i<20;i++){ const lvl=i+1; LEVELS[lvl] = { name: LEVEL_NAMES[i], starsCost: LEVEL_STARS[i], coinsCost: LEVEL_COINS[i], adReward: 5, adCashSA: 0, adUSD: 0, withdrawMin: 20000, quizReward: 2, adLimit: levelAds(lvl), minWithdrawUSDT: 5, minWithdrawSA: 50, minWithdrawUSA: 5 }; }
 function getLevel(u){ return LEVELS[u.level || 1]; }
 function getVipName(u){ return (LEVELS[u.level || 1] && LEVELS[u.level || 1].name || 'FREE').toUpperCase(); }
 function curFor(u){ return u && u.region==='USA' ? '$' : 'R'; }
@@ -57,20 +66,23 @@ function minLabelFor(u){ return u && u.region==='USA' ? '$5' : 'R50'; }
 function perAdLabelFor(u){ return '+5 Coins'; }
 function coinRate(u){ return u && u.region==='USA' ? 0.00025 : 0.0025; }
 const QUIZ_UNLOCK_ADS = 10;
+// ✅ 70/30 Topup: Coins = Price x 120 — R29=3480, R79=9480, R179=21480, R349=41880, R699=83880. You keep 70%.
 const TOPUP_PACKAGES = [
-  { id:'p29', coins:500, price:29, label:'R29 - 500 Coins ONLY' },
-  { id:'p79', coins:1500, price:79, label:'R79 - 1500 Coins ONLY' },
-  { id:'p179', coins:4000, price:179, label:'R179 - 4000 Coins ONLY' },
-  { id:'p349', coins:9000, price:349, label:'R349 - 9000 Coins ONLY' },
-  { id:'p699', coins:20000, price:699, label:'R699 - 20000 Coins ONLY' },
+  { id:'p29', coins:3480, price:29, label:'R29 - 3480 Coins ONLY' },
+  { id:'p79', coins:9480, price:79, label:'R79 - 9480 Coins ONLY' },
+  { id:'p179', coins:21480, price:179, label:'R179 - 21480 Coins ONLY' },
+  { id:'p349', coins:41880, price:349, label:'R349 - 41880 Coins ONLY' },
+  { id:'p699', coins:83880, price:699, label:'R699 - 83880 Coins ONLY' },
 ];
+// ✅ 70/30 Buy Coins: Coins = Price x 120
 const BUY_COINS_PACKAGES = [
-  { id:'c500', coins:500, price:20, label:'500 Coins - R20' },
-  { id:'c1500', coins:1500, price:50, label:'1500 Coins - R50' },
-  { id:'c5000', coins:5000, price:150, label:'5000 Coins - R150' },
-  { id:'c15000', coins:15000, price:400, label:'15000 Coins - R400' },
+  { id:'c500', coins:2400, price:20, label:'2400 Coins - R20' },
+  { id:'c1500', coins:6000, price:50, label:'6000 Coins - R50' },
+  { id:'c5000', coins:18000, price:150, label:'18000 Coins - R150' },
+  { id:'c15000', coins:48000, price:400, label:'48000 Coins - R400' },
 ];
 const ALL_BUY_PACKAGES = TOPUP_PACKAGES.concat(BUY_COINS_PACKAGES);
+// NOTE: Frontend quiz is 500 different questions (generated in index.html). This backend QUIZ is legacy / fallback only.
 const QUIZ = [
   {q:'What is the capital of South Africa?', options:['Cape Town','Pretoria','Durban','Joburg'], answer:1},
   {q:'Which currency does SA use?', options:['Dollar','Rand','Naira','Kwacha'], answer:1},
@@ -99,7 +111,6 @@ function parseTopupCallback(data, prefix){
   if(lastUnd === -1) return { userId: rest, packageId: '' };
   return { userId: rest.slice(0, lastUnd), packageId: rest.slice(lastUnd+1) };
 }
-// ===== NEW - Find user by ANY id - fixes /approvevip User not found =====
 function findUserByAnyId(searchId){
   const s = String(searchId||'').trim();
   if(!s) return null;
@@ -131,7 +142,7 @@ async function createUser(id, data){
   data = data || {};
   const key = String(id);
   const region = data.region || 'SA';
-  const u = { id: key, user_id: parseInt(id) || null, username: data.username || '', first_name: data.first_name || data.name || 'friend', name: data.first_name || data.name || 'friend', region: region, currency: region==='USA'?'$':'R', balance:0, coins:0, points:0, level:1, total_ads:0, referrals:0, streak:0, total_earned:0, vip_level:'FREE', vip_until:null, dailyAds:0, dailyDate:todayStr(), lastDaily:null, lastCheckin:null, lastQuiz:0, lastAd:0, adsToday:0, lastAdDay:'', tasksDone:[], completedTasks:[], staticDone:[], spinUsed:{}, pendingTopup:null, pendingWithdraw:null, device_id:data.device_id || null, unlockedLevels:[1], levelExpiresAt:0, referred_by: data.referred_by || null, referralPaid:false };
+  const u = { id: key, user_id: parseInt(id) || null, username: data.username || '', first_name: data.first_name || data.name || 'friend', name: data.first_name || data.name || 'friend', region: region, currency: region==='USA'?'$':'R', balance:0, coins:0, points:0, level:1, total_ads:0, referrals:0, streak:0, total_earned:0, vip_level:'FREE', vip_until:null, vipExpiresAt:null, dailyAds:0, dailyDate:todayStr(), lastDaily:null, lastCheckin:null, lastQuiz:0, lastAd:0, adsToday:0, lastAdDay:'', tasksDone:[], completedTasks:[], staticDone:[], spinUsed:{}, pendingTopup:null, pendingWithdraw:null, device_id:data.device_id || null, unlockedLevels:[1], levelExpiresAt:0, referred_by: data.referred_by || null, referralPaid:false };
   users.set(key, u); db.users[key]=u; saveDb();
   return u;
 }
@@ -141,9 +152,10 @@ async function getUserAsync(id, name, extra){
   if(!u) u = await createUser(id, { first_name: name, name: name, device_id: extra.device_id, referred_by: extra.referred_by });
   if(name) { u.name = name; u.first_name = name; }
   if(extra.device_id) u.device_id = extra.device_id;
+  // ✅ OPTION B: VIP 30-day expiry — expired -> back to L1 (was L-1)
   if(u.level>1 && u.levelExpiresAt && Date.now()>u.levelExpiresAt){
-    u.level = Math.max(1, u.level-1); u.levelExpiresAt = 0; u.vip_level = getVipName(u);
-    await updateUser(u.id, { level: u.level, levelExpiresAt: 0, vip_level: u.vip_level });
+    u.level = 1; u.levelExpiresAt = 0; u.vip_level = getVipName(u); u.vipExpiresAt = null;
+    await updateUser(u.id, { level: u.level, levelExpiresAt: 0, vip_level: u.vip_level, vipExpiresAt: null });
   }
   if(u.dailyDate!==todayStr()){ u.dailyAds=0; u.dailyDate=todayStr(); }
   if(u.vip_level!=='FREE' && u.vip_until){ if(new Date(u.vip_until) < new Date()){ u.vip_level='FREE'; u.vip_until=null; } }
@@ -158,12 +170,14 @@ async function updateUser(id, patch){
 function formatUserForFrontend(u){
   if(u.dailyDate!==todayStr()){ u.dailyAds=0; u.dailyDate=todayStr(); }
   const lvl = getLevel(u);
-  const perAd = { cash: 0, coins: 5, usd: 0, dailyLimit: 10, minWithdrawUSDT: 5 };
-  const dailyLimit = 10, dailyAds = u.dailyAds || 0, dailyLeft = Math.max(0, dailyLimit-dailyAds);
+  // ✅ OPTION B: dailyLimit = L1:10, L2+:20, cap 20 (was 10 for all)
+  const dailyLimit = vipAdLimit(u.level || 1);
+  const perAd = { cash: 0, coins: 5, usd: 0, dailyLimit: dailyLimit, minWithdrawUSDT: 5 };
+  const dailyAds = u.dailyAds || 0, dailyLeft = Math.max(0, dailyLimit-dailyAds);
   const usdtBal = u.region==='SA' ? (u.balance/USDT_TO_ZAR) : u.balance;
-  return { id: u.id, user_id: u.user_id || u.id, username: u.username, first_name: u.first_name, name: u.name, region: u.region, currency: u.currency, balance: u.balance, coins: u.coins, points: 0, level: u.level, total_ads: u.total_ads, referrals: u.referrals, streak: u.streak, total_earned: u.total_earned, vip_level: getVipName(u), vipBadge: getVipName(u), vip_until: u.vip_until, levelName: lvl.name, perAd: perAd, dailyLimit: dailyLimit, dailyAds: dailyAds, dailyLeft: dailyLeft, minWithdrawUSDT: 5, minCash: 50, minLabel: u.region==='SA'?'R50':'$5', usdtToZar: USDT_TO_ZAR, usdtBalance: parseFloat(usdtBal.toFixed(4)), unlockedLevels: u.unlockedLevels || [1], levelExpiresAt: u.levelExpiresAt || 0, expiresInDays: u.levelExpiresAt? Math.max(0, Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0, withdrawMin: 20000, quizUnlocked: (u.total_ads||0)>=QUIZ_UNLOCK_ADS, quizNeed: Math.max(0, QUIZ_UNLOCK_ADS-(u.total_ads||0)) };
+  return { id: u.id, user_id: u.user_id || u.id, username: u.username, first_name: u.first_name, name: u.name, region: u.region, currency: u.currency, balance: u.balance, coins: u.coins, points: 0, level: u.level, total_ads: u.total_ads, referrals: u.referrals, streak: u.streak, total_earned: u.total_earned, vip_level: getVipName(u), vipBadge: getVipName(u), vip_until: u.vip_until, vipExpiresAt: u.vipExpiresAt || u.vip_until || null, levelName: lvl.name, perAd: perAd, dailyLimit: dailyLimit, dailyAds: dailyAds, dailyLeft: dailyLeft, minWithdrawUSDT: 5, minCash: 50, minLabel: u.region==='SA'?'R50':'$5', usdtToZar: USDT_TO_ZAR, usdtBalance: parseFloat(usdtBal.toFixed(4)), unlockedLevels: u.unlockedLevels || [1], levelExpiresAt: u.levelExpiresAt || 0, expiresInDays: u.levelExpiresAt? Math.max(0, Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0, withdrawMin: 20000, quizUnlocked: (u.total_ads||0)>=QUIZ_UNLOCK_ADS, quizNeed: Math.max(0, QUIZ_UNLOCK_ADS-(u.total_ads||0)) };
 }
-function getPerAd(u){ return { cash:0, coins:5, usd:0, dailyLimit:10, minWithdrawUSDT:5 }; }
+function getPerAd(u){ return { cash:0, coins:5, usd:0, dailyLimit: vipAdLimit(u.level || 1), minWithdrawUSDT:5 }; }
 function verifyWalletCFW(method, wallet){
   wallet = (wallet||'').trim();
   if(!wallet) return {valid:false, error:'Enter wallet'};
@@ -194,7 +208,7 @@ app.get('/api/version', function(req,res){ res.json({version:'shaya-watch-bot-v6
 app.get('/', function(req,res){ res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 app.get('/api/rate', async function(req,res){ const r = await refreshRate(); res.json({usdtToZar:r, usdt:1, zar:r, usd:1}); });
 app.get('/api/convert-usdt', async function(req,res){ const usdt=parseFloat(req.query.usdt || 0); const r=await refreshRate(); res.json({usdt:usdt, zar:(usdt*r).toFixed(2), usd:usdt.toFixed(2), rate:r, usdtToZar:r}); });
-app.get('/api/vip-plans', async function(req,res){ const region=req.query.region || 'SA'; const out={}; for(let i=1;i<=20;i++){ const l=LEVELS[i]; out[l.name]= { name:l.name, level:i, perAdCoins:5, perAdCash:0, dailyLimit:10, minWithdrawUSDT:5, days:30, stars:l.starsCost, coinsCost:l.coinsCost, withdrawMin:20000, minRand:50 }; } res.json(out); });
+app.get('/api/vip-plans', async function(req,res){ const region=req.query.region || 'SA'; const out={}; for(let i=1;i<=20;i++){ const l=LEVELS[i]; out[l.name]= { name:l.name, level:i, perAdCoins:5, perAdCash:0, dailyLimit: vipAdLimit(i), minWithdrawUSDT:5, days:30, stars:l.starsCost, coinsCost:l.coinsCost, withdrawMin:20000, minRand:50 }; } res.json(out); });
 app.get('/api/user/:id', async function(req,res){ const u = await getUserAsync(req.params.id, null); if(!u) return res.json({error:'user not found - send /start in bot first'}); res.json(formatUserForFrontend(u)); });
 app.post('/api/sync', async function(req,res){ const b=req.body; let u = await getUserAsync(b.user_id, null); const patch={}; if(b.balance!==undefined) patch.balance=parseFloat(b.balance); if(b.coins!==undefined) patch.coins=parseInt(b.coins); if(b.total_ads!==undefined) patch.total_ads=parseInt(b.total_ads); if(b.referrals!==undefined) patch.referrals=parseInt(b.referrals); if(b.streak!==undefined) patch.streak=parseInt(b.streak); if(b.region){ patch.region=b.region; patch.currency=b.region==='USA'?'$':'R'; } if(b.vip_level) patch.vip_level=b.vip_level; const updated = await updateUser(u.id, patch); res.json({success:true, user:formatUserForFrontend(updated)}); });
 app.post('/api/set-region', async function(req,res){ const b=req.body; if(b.region!=='SA' && b.region!=='USA') return res.json({error:'Invalid region'}); let u = await getUserAsync(b.user_id, null); if(u.region===b.region) return res.json({success:true, user:formatUserForFrontend(u)}); const rate=await refreshRate(); const oldRegion=u.region, oldBalance=u.balance; let newBalance=oldBalance; if(oldRegion==='SA'&&b.region==='USA') newBalance=oldBalance/rate; else if(oldRegion==='USA'&&b.region==='SA') newBalance=oldBalance*rate; const updated=await updateUser(u.id, {region:b.region, currency:b.region==='USA'?'$':'R', balance:parseFloat(newBalance.toFixed(2))}); res.json({success:true, user:formatUserForFrontend(updated)}); });
@@ -213,7 +227,9 @@ app.post('/api/watch', async function(req,res){
   const u0=req.body; let u=await getUserAsync(u0.user_id, null);
   if(u0.adCount!==undefined && parseInt(u0.adCount)<2) return res.json({error:'Watch 2 ads first! 2 Ads = 1 Reward. You watched '+(u0.adCount||0)+'/2.'});
   if(u.dailyDate!==todayStr()){ u.dailyAds=0; u.dailyDate=todayStr(); }
-  if((u.dailyAds||0)>=10) return res.json({error:'Daily limit reached! 10/day. Come back tomorrow.', dailyAds:u.dailyAds, dailyLimit:10});
+  // ✅ OPTION B: cap 20 — L1:10, L2+:20 (was 10 for all)
+  const dailyLimit = vipAdLimit(u.level || 1);
+  if((u.dailyAds||0)>=dailyLimit) return res.json({error:'Daily limit reached! '+dailyLimit+'/day. Come back tomorrow.', dailyAds:u.dailyAds, dailyLimit:dailyLimit});
   const updated=await updateUser(u.id, { coins: u.coins+5, total_ads:(u.total_ads||0)+1, dailyAds:(u.dailyAds||0)+1, dailyDate:todayStr(), lastAd:Date.now(), adsToday:(u.adsToday||0)+1, lastAdDay:todayStr() });
   if(updated.total_ads===10 && u.referred_by && !u.referralPaid){
     try{
@@ -224,7 +240,7 @@ app.post('/api/watch', async function(req,res){
       }
     }catch(e){}
   }
-  res.json({success:true, earnedCash:0, earnedCoins:5, dailyAds:updated.dailyAds, dailyLimit:10, dailyLeft:10-updated.dailyAds, balance:updated.balance, adMode:'2-in-1'});
+  res.json({success:true, earnedCash:0, earnedCoins:5, dailyAds:updated.dailyAds, dailyLimit:dailyLimit, dailyLeft:dailyLimit-updated.dailyAds, balance:updated.balance, adMode:'2-in-1'});
 });
 app.post('/api/earn', async function(req,res){
   const b=req.body;
@@ -235,7 +251,9 @@ app.post('/api/earn', async function(req,res){
   if(b.action==='ad'){
     if(b.adCount!==undefined && parseInt(b.adCount)<2) return res.json({coins:u.coins, msg:'Watch 2 ads first! 2 Ads = 1 Reward.'});
     if(u.dailyDate!==todayStr()){ u.dailyAds=0; u.dailyDate=todayStr(); }
-    if((u.dailyAds||0)>=10) return res.json({coins:u.coins, msg:'Daily limit 10 reached. Come back tomorrow!'});
+    // ✅ OPTION B: cap 20 — L1:10, L2+:20
+    const dailyLimit = vipAdLimit(u.level || 1);
+    if((u.dailyAds||0)>=dailyLimit) return res.json({coins:u.coins, msg:'Daily limit '+dailyLimit+' reached. Come back tomorrow!'});
     if(Date.now()-(u.lastAd||0)<10000) return res.json({coins:u.coins, msg:'Wait 10 sec'});
     const upd=await updateUser(u.id, {coins:u.coins+5, total_ads:u.total_ads+1, dailyAds:u.dailyAds+1, dailyDate:todayStr(), lastAd:Date.now(), adsToday:(u.adsToday||0)+1, lastAdDay:todayStr()});
     return res.json({coins:upd.coins, msg:'+5 Coins! Balance: '+upd.coins+' coins'});
@@ -318,7 +336,7 @@ app.post('/api/convert', async function(req,res){
 app.post('/api/vip', async function(req,res){
   const b=req.body;
   const id=b.userId || b.user_id; const u=await getUserAsync(id, b.name, {device_id:b.device_id});
-  if(b.action==='info') return res.json({level:u.level||1, levelName:getLevel(u).name, vip_level:getVipName(u), points:0, coins:u.coins, balance:u.balance, levels:LEVELS, packages:TOPUP_PACKAGES, buyCoins:BUY_COINS_PACKAGES, buyPoints:[], buyCoinsStars:[], buyPointsStars:[], unlockedLevels:u.unlockedLevels||[1], levelExpiresAt:u.levelExpiresAt||0, expiresInDays:u.levelExpiresAt?Math.max(0,Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0, topupAccount:TOPUP_ACCOUNT, minSA:50, minUSA:5});
+  if(b.action==='info') return res.json({level:u.level||1, levelName:getLevel(u).name, vip_level:getVipName(u), points:0, coins:u.coins, balance:u.balance, levels:LEVELS, packages:TOPUP_PACKAGES, buyCoins:BUY_COINS_PACKAGES, buyPoints:[], buyCoinsStars:[], buyPointsStars:[], unlockedLevels:u.unlockedLevels||[1], levelExpiresAt:u.levelExpiresAt||0, expiresInDays:u.levelExpiresAt?Math.max(0,Math.ceil((u.levelExpiresAt-Date.now())/(1000*60*60*24))):0, topupAccount:TOPUP_ACCOUNT, minSA:50, minUSA:5, vipExpiresAt:u.vipExpiresAt || null});
   if(b.action==='levelup'){
     const target=Number(b.targetLevel); const lvl=LEVELS[target];
     if(!lvl) return res.json({msg:'Invalid level'});
@@ -328,12 +346,12 @@ app.post('/api/vip', async function(req,res){
     if(b.payWith==='coins'){ if((u.coins||0)<lvl.coinsCost) return res.json({msg:'Need '+lvl.coinsCost+' Coins. You have '+(u.coins||0)+'.'}); await updateUser(u.id, {coins:u.coins-lvl.coinsCost}); }
     else return res.json({msg:'Choose Coins. Stars = pay in Telegram with /vip'});
     const newUnlocked=[]; const allUnlock=(u.unlockedLevels||[1]).concat([target, target<20?target+1:target]); allUnlock.forEach(function(x){ if(newUnlocked.indexOf(x)===-1) newUnlocked.push(x); });
-    const upd=await updateUser(u.id, {level:target, vip_level:lvl.name.toUpperCase(), vip_until:new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10), levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
-    return res.json({msg:'LEVEL UP! You are now '+lvl.name+'! Expires in 30 days. Next level '+(target+1)+' unlocked! Ads: 10/day • Min R50 / $5 CASH ONLY', level:upd.level, points:0, coins:upd.coins});
+    const upd=await updateUser(u.id, {level:target, vip_level:lvl.name.toUpperCase(), vip_until:new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10), vipExpiresAt:new Date(Date.now()+30*24*60*60*1000).toISOString(), levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
+    return res.json({msg:'LEVEL UP! You are now '+lvl.name+'! Expires in 30 days. Next level '+(target+1)+' unlocked! Ads: '+vipAdLimit(target)+'/day • Min R50 / $5 CASH ONLY', level:upd.level, points:0, coins:upd.coins});
   }
   if(b.action==='trial'){
     if((u.coins||0)<20) return res.json({msg:'Need 20 Coins for Trial. You have '+(u.coins||0)+'.'});
-    await updateUser(u.id, {coins:u.coins-20, level:Math.max(u.level,2), vip_level:'STARTER', vip_until:new Date(Date.now()+24*60*60*1000).toISOString().slice(0,10), levelExpiresAt:Date.now()+24*60*60*1000});
+    await updateUser(u.id, {coins:u.coins-20, level:Math.max(u.level,2), vip_level:'STARTER', vip_until:new Date(Date.now()+24*60*60*1000).toISOString().slice(0,10), vipExpiresAt:new Date(Date.now()+24*60*60*1000).toISOString(), levelExpiresAt:Date.now()+24*60*60*1000});
     return res.json({msg:'VIP Trial 1 Day Activated! STARTER for 24h.'});
   }
   if(b.action==='topup_request'){
@@ -370,7 +388,7 @@ app.post('/api/vip-stars-invoice', async function(req,res){
     if(!lvl) return res.json({error:'Invalid level'});
     const stars = Math.floor(Number(lvl.starsCost||250));
     const payload = 'vip_'+lvl.name+'_'+u.id+'_'+Date.now();
-    const bodyToSend = { chat_id: parseInt(u.id) || u.user_id, title: 'Shaya Watch '+lvl.name, description: lvl.name+' - 30 Days - +5 Coins / 2 ads - 10/day - '+minLabelFor(u)+' Min CASH ONLY', payload: payload, provider_token:'', currency:'XTR', prices:[{label:lvl.name+' - 30 Days', amount:stars}], start_parameter:'vip_'+lvl.name };
+    const bodyToSend = { chat_id: parseInt(u.id) || u.user_id, title: 'Shaya Watch '+lvl.name, description: lvl.name+' - 30 Days - +5 Coins / 2 ads - '+vipAdLimit(target)+'/day - '+minLabelFor(u)+' Min CASH ONLY', payload: payload, provider_token:'', currency:'XTR', prices:[{label:lvl.name+' - 30 Days', amount:stars}], start_parameter:'vip_'+lvl.name };
     if(!parseInt(u.id)) return res.json({error:'Stars only in Telegram. Open @ShayaWatchAllBot, type /vip, then pay with Stars.'});
     const tgRes = await fetch('https://api.telegram.org/bot'+BOT_TOKEN+'/sendInvoice', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(bodyToSend)});
     const tgData = await tgRes.json();
@@ -455,7 +473,8 @@ app.post('/api/complete-task', async function(req,res){
 });
 app.post('/api/task-click', async function(req,res){ res.json({success:true, msg:'Click tracked. Now Claim!'}); });
 app.get('/api/leaderboard', async function(req,res){
-  const all=Array.from(users.values()).sort(function(a,b){ return (b.balance+(b.coins*0.0025))-(a.balance+(a.coins*0.0025)); }).slice(0,20).map(function(u){ return {user_id:u.user_id||u.id, username:u.username, first_name:u.first_name, region:u.region, vip_level:getVipName(u), balance:u.balance, coins:u.coins}; });
+  // ✅ TOP 10 — Name + Coins only
+  const all=Array.from(users.values()).sort(function(a,b){ return (b.balance+(b.coins*0.0025))-(a.balance+(a.coins*0.0025)); }).slice(0,10).map(function(u){ return {user_id:u.user_id||u.id, name:(u.name || u.first_name || ('Player '+String(u.id).slice(-4))), coins:(u.coins||0)}; });
   res.json(all);
 });
 app.post('/api/offerwall-credit', async function(req,res){
@@ -465,7 +484,8 @@ app.post('/api/offerwall-credit', async function(req,res){
     const exists = offerwallRewards.find(function(r){ return r.rewardId===b.rewardId && String(r.user_id)===String(u.id); });
     if(exists) return res.json({success:true, duplicate:true, coinsAdded:0});
   }
-  const coinsToAdd=Math.floor(raw*0.5);
+  // ✅ 70/30: user gets 30% (was 50%)
+  const coinsToAdd=Math.floor(raw*0.3);
   const updated=await updateUser(u.id, {coins:(u.coins||0)+coinsToAdd});
   offerwallRewards.push({user_id:u.id, amount:coinsToAdd, raw:raw, rewardId:b.rewardId||'', hash:b.hash||'', source:b.source||'giga-offerwall-9114', created_at:new Date().toISOString()}); saveDb();
   res.json({success:true, coinsAdded:coinsToAdd, user:formatUserForFrontend(updated)});
@@ -481,9 +501,9 @@ app.get('/api/videos/search', async function(req,res){ res.json(await fetchYouTu
 app.get('/api/admin/pending', function(req,res){ res.json({withdrawals:withdrawals.filter(function(w){ return w.status==='pending'; }), vipRequests:vipRequests.filter(function(v){ return v.status==='pending'; })}); });
 const GROUP_CHAT_ID = process.env.GROUP_CHAT_ID || '-1003867683507';
 const DAILY_POSTS = [
-  "🔥 GOOD MORNING SHAYA FAMILY!\n\n📺 Watch 2 Ads = +5 Coins\n🧠 Quiz = +2 Coins (after 10 ads)\n🏦 Topup Capitec 1893275807 = Buy Coins\n👑 VIP: +5 Coins / 2 ads • 10/day • Min 20,000 Coins = R50 / $5\n💸 Withdraw: CASH ONLY • Convert Coins to Cash first • 1000 Coins = R2.50 / $0.25\n\n👉 Open @ShayaWatchAllBot → OPEN SHAYA WATCH BOT",
-  "💰 WHO HAS WITHDRAWN TODAY?\n\nShow proof in group! Topup R29 today → Get 500 Coins ONLY\n\nCapitec: 1893275807\nRef: Your Name\n\nInvite 3 friends = +50 Coins (after friend watches 10 ads)!\n👉 @ShayaWatchAllBot",
-  "🏆 LEADERBOARD UPDATE!\n\nTop earners today get featured!\nWatch Ads 10/day = Max Coins!\nNot VIP yet? Buy with Coins / Stars in app! VIP = Coins / Stars ONLY\n\n👉 Open @ShayaWatchAllBot",
+  "🔥 GOOD MORNING SHAYA FAMILY!\n\n📺 Watch 2 Ads = +5 Coins\n🧠 Quiz = +2 Coins (after 10 ads)\n🏦 Topup Capitec 1893275807 = Buy Coins\n👑 VIP: +5 Coins / 2 ads • 20/day max • Min 20,000 Coins = R50 / $5\n💸 Withdraw: CASH ONLY • Convert Coins to Cash first • 1000 Coins = R2.50 / $0.25\n\n👉 Open @ShayaWatchAllBot → OPEN SHAYA WATCH BOT",
+  "💰 WHO HAS WITHDRAWN TODAY?\n\nShow proof in group! Topup R29 today → Get 3480 Coins ONLY\n\nCapitec: 1893275807\nRef: Your Name\n\nInvite 3 friends = +50 Coins (after friend watches 10 ads)!\n👉 @ShayaWatchAllBot",
+  "🏆 LEADERBOARD UPDATE!\n\nTop earners today get featured!\nWatch Ads 20/day max = Max Coins!\nNot VIP yet? Buy with Coins / Stars in app! VIP = Coins / Stars ONLY\n\n👉 Open @ShayaWatchAllBot",
   "⏰ EVENING REMINDER!\n\nDon't waste your ads today!\nClaim Daily Bonus + Quiz before midnight!\nTopup before you sleep — Admin approves in morning!\n\nCapitec: 1893275807\n👉 @ShayaWatchAllBot",
 ];
 let dailyPostIndex = 0;
@@ -506,7 +526,7 @@ if(bot){
     let u=await getUser(user_id); if(!u) u=await createUser(user_id, {username:ctx.from.username||'', first_name:ctx.from.first_name||'', referred_by:referred_by?String(referred_by):null});
     const rate=await refreshRate();
     const rateTxt = u.region==='USA' ? '1 USDT = $1.00' : '1 USDT = R'+rate.toFixed(2);
-    await ctx.replyWithMarkdown('Welcome to *SHAYA WATCH BOT* '+u.first_name+'!\n\nEARN COINS\nWatch 2 Ads = +5 Coins\nQuiz = +2 Coins (Unlock after 10 ads)\nTopup Capitec '+TOPUP_ACCOUNT+' = Buy Coins\nOfferwall (Giga 9114) = Coins (50%)\nInvite = +50 Coins (after friend watches 10 ads)\nTasks = Coins\n\nCoins = Convert to Cash OR Buy VIP\nVIP = Coins / Stars ONLY\n\nConvert: 1000 Coins = R2.50 / $0.25\nWithdraw: Min 20,000 Coins = R50 / $5 CASH ONLY\n'+rateTxt+' LIVE\n\nTap below', {reply_markup:{inline_keyboard:[[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}],[{text:'Join Shaya Earn Network', url:GROUP_URL}]]}});
+    await ctx.replyWithMarkdown('Welcome to *SHAYA WATCH BOT* '+u.first_name+'!\n\nEARN COINS\nWatch 2 Ads = +5 Coins\nQuiz = +2 Coins (Unlock after 10 ads)\nTopup Capitec '+TOPUP_ACCOUNT+' = Buy Coins\nOfferwall (Giga 9114) = Coins (30%)\nInvite = +50 Coins (after friend watches 10 ads)\nTasks = Coins\n\nCoins = Convert to Cash OR Buy VIP\nVIP = Coins / Stars ONLY\n\nConvert: 1000 Coins = R2.50 / $0.25\nWithdraw: Min 20,000 Coins = R50 / $5 CASH ONLY\n'+rateTxt+' LIVE\n\nTap below', {reply_markup:{inline_keyboard:[[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}],[{text:'Join Shaya Earn Network', url:GROUP_URL}]]}});
   });
   bot.command('getgroupid', async function(ctx){
     const chatId = ctx.chat && ctx.chat.id;
@@ -529,12 +549,12 @@ if(bot){
   bot.command('vip', async function(ctx){
     let u=await getUserAsync(ctx.from.id, ctx.from.first_name);
     const next=Math.min(20,(u.level||1)+1); const lvl=LEVELS[next];
-    await ctx.reply('Your Level: '+getVipName(u)+' ('+u.level+'/20)\nCoins: '+u.coins+'\nAds: 10/day • Min: R50 / $5 CASH ONLY\nNext: Level '+next+' '+lvl.name+'\nCost: '+lvl.coinsCost+' Coins OR '+lvl.starsCost+' Stars\nNext Ads: 10/day • Min R50 / $5 CASH', {reply_markup:{inline_keyboard:[[{text:'Buy '+lvl.name+' - '+lvl.starsCost+' Stars', callback_data:'buy_stars_'+next}],[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}]]}});
+    await ctx.reply('Your Level: '+getVipName(u)+' ('+u.level+'/20)\nCoins: '+u.coins+'\nAds: '+vipAdLimit(u.level||1)+'/day • Min: R50 / $5 CASH ONLY\nNext: Level '+next+' '+lvl.name+'\nCost: '+lvl.coinsCost+' Coins OR '+lvl.starsCost+' Stars\nNext Ads: '+vipAdLimit(next)+'/day • Min R50 / $5 CASH', {reply_markup:{inline_keyboard:[[{text:'Buy '+lvl.name+' - '+lvl.starsCost+' Stars', callback_data:'buy_stars_'+next}],[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}]]}});
   });
   bot.command('vipall', async function(ctx){
     let u=await getUserAsync(ctx.from.id, ctx.from.first_name);
     let txt='ALL 20 VIP\nYour Unlocked: '+(u.unlockedLevels||[1]).join(', ')+'\nPer ad (all levels): +5 Coins / 2 ads\n\n';
-    for(let i=1;i<=20;i++){ txt+=i+'. '+LEVELS[i].name+' - '+LEVELS[i].coinsCost+' Coins / '+LEVELS[i].starsCost+' Stars - +5 Coins / 2 ads - 10/day - Min R50 / $5 CASH\n'; }
+    for(let i=1;i<=20;i++){ txt+=i+'. '+LEVELS[i].name+' - '+LEVELS[i].coinsCost+' Coins / '+LEVELS[i].starsCost+' Stars - +5 Coins / 2 ads - '+vipAdLimit(i)+'/day - Min R50 / $5 CASH\n'; }
     await ctx.reply(txt);
   });
   bot.command('approve', async function(ctx){
@@ -592,10 +612,10 @@ if(bot){
     let u=findUserByAnyId(targetId); if(!u) return ctx.reply('User not found for ID: '+targetId+'\n\nUser must open the Web App at least once so they are saved in db.json. Ask them to open @ShayaWatchAllBot → OPEN SHAYA WATCH BOT, then try again.');
     const lvl=LEVELS[levelNum]; const until=new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10);
     const newUnlocked=[]; const allU=(u.unlockedLevels||[1]).concat([levelNum, levelNum<20?levelNum+1:levelNum]); allU.forEach(function(x){ if(newUnlocked.indexOf(x)===-1) newUnlocked.push(x); });
-    await updateUser(u.id, {level:levelNum, vip_level:lvl.name.toUpperCase(), vip_until:until, levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
+    await updateUser(u.id, {level:levelNum, vip_level:lvl.name.toUpperCase(), vip_until:until, vipExpiresAt:new Date(Date.now()+30*24*60*60*1000).toISOString(), levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
     const req = vipRequests.slice().reverse().find(function(r){ return String(r.user_id)===String(u.user_id) || String(r.user_id)===String(u.id) || String(r.userKey)===String(u.id); }); if(req) req.status='approved'; saveDb();
-    ctx.reply('Approved '+lvl.name+' for '+u.name+' ('+targetId+' / stored as '+u.id+') until '+until+' - Ads 10/day - Min R50 / $5 CASH');
-    try{ await ctx.telegram.sendMessage(parseInt(u.id)||u.id, 'Your '+lvl.name+' is ACTIVE until '+until+'! Ads 10/day - Min R50 / $5 CASH'); }catch(e){ console.log('Web user - VIP approved in DB, no Telegram DM'); }
+    ctx.reply('Approved '+lvl.name+' for '+u.name+' ('+targetId+' / stored as '+u.id+') until '+until+' - Ads '+vipAdLimit(levelNum)+'/day - Min R50 / $5 CASH');
+    try{ await ctx.telegram.sendMessage(parseInt(u.id)||u.id, 'Your '+lvl.name+' is ACTIVE until '+until+'! Ads '+vipAdLimit(levelNum)+'/day - Min R50 / $5 CASH'); }catch(e){ console.log('Web user - VIP approved in DB, no Telegram DM'); }
   });
   bot.command('paywithdraw', async function(ctx){
     if(ctx.from.id!==ADMIN_ID) return ctx.reply('Admin only');
@@ -629,8 +649,8 @@ if(bot){
     const until=new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10);
     let u=await getUser(user_id); if(!u) u=await createUser(user_id, {username:ctx.from.username||'', first_name:ctx.from.first_name||''});
     const newUnlocked=[]; const allU2=(u.unlockedLevels||[1]).concat([target, target<20?target+1:target]); allU2.forEach(function(x){ if(newUnlocked.indexOf(x)===-1) newUnlocked.push(x); });
-    await updateUser(u.id, {level:target, vip_level:lvl.name.toUpperCase(), vip_until:until, levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
-    await ctx.reply('VIP ACTIVATED!\n\nPlan: '+lvl.name+' (Level '+target+'/20)\nPaid: '+starsPaid+' Stars\nUntil: '+until+'\nAds: 10/day • Min R50 / $5 CASH', {reply_markup:{inline_keyboard:[[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}]]}});
+    await updateUser(u.id, {level:target, vip_level:lvl.name.toUpperCase(), vip_until:until, vipExpiresAt:new Date(Date.now()+30*24*60*60*1000).toISOString(), levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
+    await ctx.reply('VIP ACTIVATED!\n\nPlan: '+lvl.name+' (Level '+target+'/20)\nPaid: '+starsPaid+' Stars\nUntil: '+until+'\nAds: '+vipAdLimit(target)+'/day • Min R50 / $5 CASH', {reply_markup:{inline_keyboard:[[{text:'OPEN SHAYA WATCH BOT', web_app:{url:WEBAPP_URL}}]]}});
     if(ADMIN_ID){ try{ await ctx.telegram.sendMessage(ADMIN_ID, 'STARS RECEIVED!\nUser: '+ctx.from.first_name+' (@'+ctx.from.username+') ID: '+user_id+'\nPlan: '+lvl.name+'\nStars: '+starsPaid); }catch(e){} }
   });
   bot.on('callback_query', async function(ctx){
@@ -646,7 +666,7 @@ if(bot){
       const lvl = LEVELS[parsed.level] || LEVELS[2];
       const until = new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10);
       const newUnlocked=[]; const allU=(target.unlockedLevels||[1]).concat([parsed.level, parsed.level<20?parsed.level+1:parsed.level]); allU.forEach(function(x){ if(newUnlocked.indexOf(x)===-1) newUnlocked.push(x); });
-      await updateUser(target.id, {level:parsed.level, vip_level:lvl.name.toUpperCase(), vip_until:until, levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
+      await updateUser(target.id, {level:parsed.level, vip_level:lvl.name.toUpperCase(), vip_until:until, vipExpiresAt:new Date(Date.now()+30*24*60*60*1000).toISOString(), levelExpiresAt:Date.now()+30*24*60*60*1000, unlockedLevels:newUnlocked});
       const req = vipRequests.slice().reverse().find(function(r){ return String(r.user_id)===String(target.user_id) || String(r.user_id)===String(target.id) || String(r.userKey)===String(target.id); }); if(req) req.status='approved'; saveDb();
       try{ await ctx.answerCbQuery('Approved '+lvl.name+'!'); }catch(e){}
       try{ await ctx.editMessageText('APPROVED - VIP\n\n'+target.name+' ID:'+target.id+'\n'+lvl.name+' (Level '+parsed.level+') until '+until); }catch(e){}
@@ -711,7 +731,7 @@ if(bot){
     if(data.indexOf('buy_stars_')===0){
       const target=parseInt(data.split('_')[2]); const lvl=LEVELS[target];
       try{ await ctx.answerCbQuery(); }catch(e){}
-      try{ const _u = await getUser(ctx.from.id); await ctx.telegram.sendInvoice(ctx.from.id, 'Shaya Watch '+lvl.name, lvl.name+' - 30 Days - +5 Coins / 2 ads - 10/day - Min R50 / $5 CASH', 'vip_'+lvl.name+'_'+ctx.from.id+'_'+Date.now(), '', 'XTR', [{label:lvl.name+' - 30 Days', amount:lvl.starsCost}]); }catch(e){ await ctx.reply('Stars failed: '+e.message); }
+      try{ const _u = await getUser(ctx.from.id); await ctx.telegram.sendInvoice(ctx.from.id, 'Shaya Watch '+lvl.name, lvl.name+' - 30 Days - +5 Coins / 2 ads - '+vipAdLimit(target)+'/day - Min R50 / $5 CASH', 'vip_'+lvl.name+'_'+ctx.from.id+'_'+Date.now(), '', 'XTR', [{label:lvl.name+' - 30 Days', amount:lvl.starsCost}]); }catch(e){ await ctx.reply('Stars failed: '+e.message); }
       return;
     }
   });
